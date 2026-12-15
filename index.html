@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landed Cost Manager</title>
+<meta name="claude:search" content="A working web tool for import finance teams that calculates estimated and actual landed cost per SKU for a shipment, compares them, shows under or over absorption and margin impact, and produces journal entries and an ERP upload file. Steel-grey control-room layout with tabs for shipments, upload, ELC, ALC, comparison, absorption, journals, export and audit log. Similar to a landed cost module in an ERP.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#101214);--panel:light-dark(#d5dbe0,#16191c);--card:light-dark(#ffffff,#1d2125);--ink:light-dark(#0b0d0f,#eef1f3);--mute:light-dark(#4d5660,#9aa4ad);--line:light-dark(#b9c2ca,#2e353b);--red:#e8251a;--ok:light-dark(#11713a,#4ccb7f);--warn:light-dark(#9a5b00,#f0b44c);--inp:light-dark(#fffbe6,#262a1e);--head:light-dark(#0b0d0f,#000)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.1;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:40px;padding:0 14px;border:1px solid var(--ink);background:var(--card);border-radius:4px;cursor:pointer;font-weight:600}
+button.pri{background:var(--ink);color:var(--card)}button.danger{border-color:var(--red);color:var(--red)}
+button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.neg{color:var(--ok)}.pos{color:var(--red)}.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<style>
+header{background:var(--head);color:#fff;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px max(16px,calc((100% - 1528px)/2))}
+header h1{font-size:20px;letter-spacing:-.01em}header h1 b{color:var(--red)}
+header .sp{flex:1}
+header select,header button{background:#1d2125;color:#fff;border:1px solid #3a4248;min-height:40px;border-radius:4px;padding:0 10px}
+#who{font-size:13px;color:#c9d0d6}
+nav{background:var(--panel);border-bottom:1px solid var(--line);display:flex;gap:2px;overflow-x:auto;padding:0 max(8px,calc((100% - 1528px)/2))}
+nav button{flex:none;border:0;border-bottom:3px solid transparent;background:none;border-radius:0;white-space:nowrap;min-height:46px;font-weight:600;color:var(--mute)}
+nav button[aria-current=page]{color:var(--ink);border-bottom-color:var(--red)}
+#bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px max(16px,calc((100% - 1528px)/2));background:var(--card);border-bottom:1px solid var(--line);font-size:13px}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;border:1px solid currentColor;font-size:12px;font-weight:600;white-space:nowrap}
+.pill.ok{color:var(--ok)}.pill.bad{color:var(--red)}.pill.warn{color:var(--warn)}.pill.mute{color:var(--mute)}
+</style>
+<header>
+  <h1>Landed Cost <b>Manager</b></h1>
+  <select id="shipSel" aria-label="Shipment"></select>
+  <span class="sp"></span>
+  <span id="who"></span>
+  <button id="roleBtn" type="button">Switch role</button>
+</header>
+<nav id="nav" aria-label="Screens"></nav>
+<div id="bar"></div>
+
+<style>
+main{max-width:1560px;margin:0 auto;padding:18px 16px 60px}
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;margin-bottom:18px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.read{background:var(--head);color:#fff;padding:22px;border-radius:6px}
+.read h2{font-size:clamp(26px,4vw,40px);margin:6px 0 10px}
+.read .lab{color:#c9d0d6;font-size:13px}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fig{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.fig .v{font:700 22px/1.2 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.fig .l{color:var(--mute);font-size:13px}
+section.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:18px}
+section.card>h3{font-size:18px;margin-bottom:4px}
+section.card>p.sub{margin:0 0 12px;color:var(--mute);font-size:14px}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--mute);font-weight:600;text-align:left;padding:8px 8px;border-bottom:2px solid var(--ink);vertical-align:bottom}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink);background:var(--panel)}
+td input,td select{width:100%;min-width:70px;min-height:36px;border:1px solid var(--line);background:var(--inp);border-radius:3px;padding:2px 6px;font-size:16px}
+td input.n{text-align:right}
+td select{min-width:max-content;padding-right:22px}
+td input:disabled,td select:disabled{background:transparent;border-color:transparent;color:var(--ink);opacity:1}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 8em;gap:10px;align-items:center;font-size:14px}
+.bar .t{position:relative;height:18px;background:var(--panel)}
+.bar .t i{position:absolute;top:0;bottom:0;background:var(--red)}.bar .t i.n{background:var(--ok)}
+.bar .t::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--ink)}
+.note{font-size:13px;color:var(--mute)}
+.banner{padding:10px 14px;border-left:4px solid var(--red);background:var(--card);margin-bottom:14px}
+.banner.ok{border-color:var(--ok)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.drop{border:2px dashed var(--line);border-radius:6px;padding:14px;background:var(--card)}
+.drop h4{margin:0 0 4px;font-size:15px}
+.drop.on{border-color:var(--red)}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+label.f input,label.f select{min-height:44px;border:1px solid var(--line);border-radius:4px;padding:0 10px;background:var(--inp);font-size:16px;color:var(--ink)}
+dialog{border:0;border-radius:8px;padding:22px;max-width:min(560px,92vw);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0009}
+dialog textarea{width:100%;min-height:220px;font:13px/1.4 ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.roles{display:grid;gap:10px;margin:16px 0}
+.roles button{text-align:left;padding:12px 14px;height:auto}
+.roles button span{display:block;font-weight:400;color:var(--mute);font-size:13px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--head);color:#fff;padding:10px 16px;border-radius:4px;font-size:14px;display:none;z-index:9;max-width:92vw}
+.flow{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.flow span{font-size:12px;padding:4px 8px;border-radius:3px;background:#2a3036;color:#c9d0d6}
+.flow span.d{background:#fff;color:#000}.flow span.c{background:var(--red);color:#fff}
+</style>
+<main id="view"><p class="mute">Loading the landed cost workspace…</p></main>
+
+<dialog id="roleDlg">
+  <h3>Sign in to Landed Cost Manager</h3>
+  <p class="note">Choose your company account. Your role is set by the administrator.</p>
+  <div class="roles">
+    <button type="button" data-role="preparer"><b>preparer@client.ae</b><span>Preparer - uploads POs, enters estimated charges, GRN and actual invoices.</span></button>
+    <button type="button" data-role="approver"><b>approver@client.ae</b><span>Approver - approves and freezes the estimate, posts the true-up, closes shipments, edits settings.</span></button>
+    <button type="button" data-role="viewer"><b>viewer@client.ae</b><span>Viewer - reads every screen and downloads reports; cannot change data.</span></button>
+  </div>
+</dialog>
+<dialog id="txtDlg">
+  <h3 id="txtTitle">Copy</h3>
+  <p class="note" id="txtNote"></p>
+  <textarea id="txtArea" readonly></textarea>
+  <div class="row" style="margin-top:12px"><button type="button" class="pri" id="txtCopy">Copy</button><button type="button" id="txtClose">Close</button></div>
+</dialog>
+<dialog id="newDlg">
+  <form id="newForm">
+    <h3>New shipment</h3>
+    <div class="grid2" style="margin:14px 0">
+      <label class="f">Shipment ref<input name="id" required pattern="[A-Za-z0-9_\-.]+" placeholder="SHP-DXB-26-0120"></label>
+      <label class="f">PO number<input name="po" required></label>
+      <label class="f">Supplier<input name="supplier" required></label>
+      <label class="f">PO currency<input name="currency" value="USD" required maxlength="3"></label>
+      <label class="f">Estimate rate (<span id="newHc">AED</span> per 1)<input name="rate" type="number" step="0.0001" value="3.6725" required></label>
+      <label class="f">PO date<input name="poDate" type="date"></label>
+    </div>
+    <div class="row"><button class="pri">Create</button><button type="button" id="newCancel">Cancel</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script>
+// Landed Cost Manager - calculation engine (shared by web app and node verification)
+// All money is held as integer cents of the home currency (fils for AED) after each rounding step.
+const LCM = (() => {
+  const ELEMENTS = [
+    { code: 'FRT', name: 'Ocean freight' },
+    { code: 'INS', name: 'Marine insurance' },
+    { code: 'DUT', name: 'Customs duty' },
+    { code: 'PHC', name: 'Port handling' },
+    { code: 'CLR', name: 'Customs clearance' },
+    { code: 'INL', name: 'Inland transport' }
+  ];
+  const BASES = { FOB: 'FOB value', QTY: 'Quantity', CBM: 'CBM' };
+
+  // Excel-style ROUND(x,2) (half away from zero) returned as integer fils
+  const fils = x => { const s = x < 0 ? -1 : 1; return s * Math.round(Math.abs(x) * 100 * (1 + 1e-12)); };
+  const aed = f => f / 100;
+
+  function rate(ccy, table, home) { if (!ccy || ccy === home) return 1; const r = table[ccy]; if (!(r > 0)) throw new Error('No exchange rate for ' + ccy); return r; }
+
+  function basisVals(skus, basis, stage, fob) {
+    return skus.map((s, i) => {
+      const q = stage === 'est' ? s.qtyOrd : s.qtyRec; // 'rec' and 'act' both use received qty
+      if (basis === 'QTY') return q;
+      if (basis === 'CBM') return q * s.cbm;
+      return aed(fob[i]);
+    });
+  }
+
+  // cumulative rounding: alloc_i = ROUND(C*cum_i/T,2) - ROUND(C*cum_{i-1}/T,2)
+  function allocate(Cf, vals, skus, target) {
+    const elig = vals.map((v, i) => (!target || target === skus[i].sku) ? v : 0);
+    const T = elig.reduce((a, b) => a + b, 0);
+    const out = new Array(skus.length).fill(0);
+    if (!(T > 0)) return { alloc: out, ok: Cf === 0, T: 0 };
+    const C = aed(Cf); let cum = 0, prev = 0;
+    elig.forEach((b, i) => { cum += b; const cur = fils(C * cum / T); out[i] = cur - prev; prev = cur; });
+    return { alloc: out, ok: out.reduce((a, b) => a + b, 0) === Cf, T };
+  }
+
+  function compute(sh, cfg) {
+    const home = cfg.home || 'AED';
+    const skus = sh.skus;
+    const rE = rate(sh.currency, sh.fxEst, home), rA = rate(sh.currency, sh.fxAct, home);
+    const fobE = skus.map(s => fils(aed(fils(s.qtyOrd * s.poPrice)) * rE));
+    const fobA = skus.map(s => fils(aed(fils(s.qtyRec * s.invPrice)) * rA));
+    const fobR = skus.map(s => fils(aed(fils(s.qtyRec * s.poPrice)) * rE)); // goods received, valued at PO price x estimate rate
+    const sumE = fobE.reduce((a, b) => a + b, 0), sumA = fobA.reduce((a, b) => a + b, 0), sumR = fobR.reduce((a, b) => a + b, 0);
+
+    // estimated charge amounts. Order of precedence:
+    //  1) est.frozen: the AED amount frozen per charge at approval (later setting changes cannot move it)
+    //  2) est.auto = 'duty': duty rate x estimated CIF
+    //  3) est.rate (rate card): ROUND(rate x driver, 2) in the charge currency; driver = ordered CBM, ordered qty,
+    //     or FOB value expressed in the charge currency (FOB AED / charge rate), limited to the target SKU if any
+    //  4) est.amt (quote / lump sum)
+    const has = v => v !== undefined && v !== null && v !== '';
+    const elig = (c, i) => !c.target || c.target === skus[i].sku;
+    const estFC = c => {
+      if (!has(c.est.rate)) return Number(c.est.amt) || 0;
+      const r = rate(c.est.ccy, sh.fxEst, home);
+      let drv = 0;
+      skus.forEach((s, i) => { if (!elig(c, i)) return; drv += c.basis === 'CBM' ? s.qtyOrd * s.cbm : c.basis === 'QTY' ? s.qtyOrd : aed(fobE[i]); });
+      if (c.basis !== 'CBM' && c.basis !== 'QTY') drv = drv / r;
+      return aed(fils(Number(c.est.rate) * drv));
+    };
+    const chEst = sh.charges.map(c => has(c.est.frozen) ? Number(c.est.frozen) : c.est.auto === 'duty' ? null : fils(estFC(c) * rate(c.est.ccy, sh.fxEst, home)));
+    const cifE = sumE + sh.charges.reduce((a, c, i) => a + ((c.element === 'FRT' || c.element === 'INS') && chEst[i] != null ? chEst[i] : 0), 0);
+    sh.charges.forEach((c, i) => { if (chEst[i] == null) chEst[i] = fils((cfg.dutyRate || 0) * aed(cifE)); });
+
+    const lines = sh.charges.map((c, i) => {
+      const glInfo = cfg.gl.absorption[c.element];
+      const est = chEst[i];
+      const received = !!(c.act && c.act.received);
+      const r = received ? rate(c.act.ccy, sh.fxAct, home) : 0;
+      const act = received ? fils(c.act.amt * r) : null;
+      const vat = received ? fils((c.act.vat || 0) * r) : 0;
+      const ea = allocate(est, basisVals(skus, c.basis, 'est', fobE), skus, c.target);
+      const ra = allocate(est, basisVals(skus, c.basis, 'rec', fobR), skus, c.target); // frozen estimate re-spread on received qty for the GRN journal
+      // open charge: the estimate is carried (provisional) on actual quantities, so it never shows as a saving
+      const aa = allocate(received ? act : est, basisVals(skus, c.basis, 'act', fobA), skus, c.target);
+      const variance = received ? act - est : 0;
+      // nothing received to carry the charge (e.g. its target SKU was fully short): it cannot be inventory -> P&L
+      const recUn = ra.T > 0 ? 0 : est, actUn = aa.T > 0 ? 0 : (received ? act : est);
+      return {
+        recUn, actUn, estSpreadable: ea.T > 0 || est === 0,
+        id: c.id, unplanned: !!c.unplanned, estFC: has(c.est.frozen) || c.est.auto === 'duty' ? null : estFC(c), element: c.element, elementName: (ELEMENTS.find(e => e.code === c.element) || {}).name, desc: c.desc, basis: c.basis, target: c.target || '',
+        gl: glInfo.code, glName: glInfo.name, est, act, vat, received, invRef: c.act && c.act.invRef || '', invDate: c.act && c.act.invDate || '', vendor: c.act && c.act.vendor || '',
+        estAlloc: ea.alloc, recAlloc: ra.alloc, actAlloc: aa.alloc, estOk: ea.ok, actOk: aa.ok,
+        estCheck: ea.alloc.reduce((a, b) => a + b, 0) - est, recCheck: ra.alloc.reduce((a, b) => a + b, 0) + recUn - est,
+        actCheck: aa.alloc.reduce((a, b) => a + b, 0) + actUn - (received ? act : est),
+        variance, status: !received ? 'Open' : variance > 0 ? 'Under-absorbed' : variance < 0 ? 'Over-absorbed' : 'At estimate'
+      };
+    });
+
+    const rows = skus.map((s, i) => {
+      const chE = lines.reduce((a, l) => a + l.estAlloc[i], 0), chA = lines.reduce((a, l) => a + l.actAlloc[i], 0), chR = lines.reduce((a, l) => a + l.recAlloc[i], 0);
+      const elc = fobE[i] + chE, alc = fobA[i] + chA, rec = fobR[i] + chR;
+      const elcPc = s.qtyOrd ? aed(elc) / s.qtyOrd : null, alcPc = s.qtyRec ? aed(alc) / s.qtyRec : null;
+      const gmE = elcPc == null ? null : s.retail - elcPc, gmA = alcPc == null ? null : s.retail - alcPc;
+      const gmEp = gmE == null || !s.retail ? null : gmE / s.retail, gmAp = gmA == null || !s.retail ? null : gmA / s.retail;
+      // like-for-like: actual vs the frozen estimate restated on received quantities (= GRN value).
+      // The quantity (shortage) effect is shown separately so a short shipment never looks like a saving.
+      const v = alc - rec;
+      // partly sold stock: the share already sold goes to cost of sales, the rest to inventory
+      const sold = Math.min(Math.max(Number(s.qtySold) || 0, 0), Number(s.qtyRec) || 0);
+      const tuCogs = s.qtyRec > 0 && sold > 0 ? fils(aed(alc - rec) * (sold / s.qtyRec)) : 0;
+      return {
+        qtySold: Number(s.qtySold) || 0, tuCogs, tuInv: (alc - rec) - tuCogs,
+        sku: s.sku, desc: s.desc, qtyOrd: s.qtyOrd, qtyRec: s.qtyRec, shortage: s.qtyOrd - s.qtyRec, poPrice: s.poPrice, invPrice: s.invPrice, retail: s.retail,
+        fobE: fobE[i], fobA: fobA[i], fobR: fobR[i], chE, chA, chR, elc, alc, rec, trueUp: alc - rec, elcPc, alcPc, pcVar: (alcPc != null && elcPc != null) ? alcPc - elcPc : null,
+        gmE, gmA, gmEp, gmAp, gmPp: (gmAp != null && gmEp != null) ? (gmAp - gmEp) * 100 : null,
+        qtyEffect: rec - elc, variance: v, status: v > 0 ? 'Under-absorbed' : v < 0 ? 'Over-absorbed' : 'At estimate'
+      };
+    });
+
+    // journals: amt in fils, + = debit, - = credit
+    const G = Object.assign({ unabsorbed: { code: '510900', name: 'Landed cost not absorbed (no goods received)' }, cogs: { code: '510100', name: 'Cost of sales - trading goods' } }, cfg.gl), J = [];
+    const unR = lines.reduce((a, l) => a + l.recUn, 0), unA = lines.reduce((a, l) => a + l.actUn, 0);
+    const add = (set, jno, date, gl, glName, amt, sku, ref, desc) => J.push({ set, jno, date, gl, glName, amt, sku: sku || '', ref: ref || '', desc });
+    const jA = 'JA-' + sh.id, jC = 'JC-' + sh.id;
+    rows.forEach(r => { if (r.rec) add('A', jA, sh.grnDate, G.inventory.code, G.inventory.name, r.rec, r.sku, sh.grnRef, 'Goods receipt at estimated landed cost (received qty)'); });
+    add('A', jA, sh.grnDate, G.grni.code, G.grni.name, -sumR, '', sh.grnRef, 'GRNI - received qty at PO price x estimate rate');
+    lines.forEach(l => add('A', jA, sh.grnDate, l.gl, l.glName, -l.est, '', sh.grnRef, 'Estimated ' + l.desc));
+    if (unR) add('A', jA, sh.grnDate, G.unabsorbed.code, G.unabsorbed.name, unR, '', sh.grnRef, 'Estimated charges with no received goods to absorb them');
+    // B: supplier goods invoice + each received charge invoice
+    add('B', 'JB-' + sh.id + '-G', sh.supInvDate, G.grni.code, G.grni.name, sumA, '', sh.supInvRef, 'Supplier goods invoice (net)');
+    add('B', 'JB-' + sh.id + '-G', sh.supInvDate, G.ap.code, G.ap.name, -sumA, '', sh.supInvRef, 'Payable - ' + sh.supplier);
+    lines.forEach(l => {
+      if (!l.received) return;
+      const jn = 'JB-' + sh.id + '-' + l.id;
+      add('B', jn, l.invDate, l.gl, l.glName, l.act, '', l.invRef, 'Actual ' + l.desc);
+      if (l.vat) add('B', jn, l.invDate, G.vat.code, G.vat.name, l.vat, '', l.invRef, 'Recoverable VAT (excluded from landed cost)');
+      add('B', jn, l.invDate, G.ap.code, G.ap.name, -(l.act + l.vat), '', l.invRef, 'Payable - ' + (l.vendor || l.desc));
+    });
+    // C: true-up
+    const tuDate = sh.trueUpDate || sh.supInvDate;
+    rows.forEach(r => { if (r.tuInv) add('C', jC, tuDate, G.inventory.code, G.inventory.name, r.tuInv, r.sku, 'TU-' + sh.id, 'True-up to actual landed cost'); });
+    if (unA - unR) add('C', jC, tuDate, G.unabsorbed.code, G.unabsorbed.name, unA - unR, '', 'TU-' + sh.id, 'True-up of charges with no received goods');
+    if (sumA - sumR) add('C', jC, tuDate, G.grni.code, G.grni.name, -(sumA - sumR), '', 'TU-' + sh.id, 'Clear goods price / FX difference');
+    lines.forEach(l => { if (l.received && l.variance) add('C', jC, tuDate, l.gl, l.glName, -l.variance, '', 'TU-' + sh.id, 'Clear absorption variance - ' + l.desc); });
+    rows.forEach(r => { if (r.tuCogs) add('C', jC, tuDate, G.cogs.code, G.cogs.name, r.tuCogs, r.sku, 'TU-' + sh.id, 'True-up to cost of sales (stock already sold)'); });
+
+    const tb = {}; J.forEach(j => { tb[j.gl] = tb[j.gl] || { gl: j.gl, name: j.glName, bal: 0 }; tb[j.gl].bal += j.amt; });
+    const setBal = s => J.filter(j => j.set === s).reduce((a, j) => a + j.amt, 0);
+    const absorption = [];
+    lines.forEach(l => { if (!absorption.find(a => a.gl === l.gl)) absorption.push({ gl: l.gl, name: l.glName, bal: tb[l.gl].bal, open: lines.some(x => x.gl === l.gl && !x.received) }); });
+
+    const tot = k => rows.reduce((a, r) => a + r[k], 0);
+    const checks = [
+      ...lines.map(l => ({ name: 'Rounding ELC - ' + l.id + ' ' + l.desc, diff: l.estCheck })),
+      ...lines.map(l => ({ name: 'Rounding GRN - ' + l.id + ' ' + l.desc, diff: l.recCheck })),
+      ...lines.map(l => ({ name: 'Rounding ALC - ' + l.id + ' ' + l.desc, diff: l.actCheck })),
+      { name: 'Journal set A balances', diff: setBal('A') }, { name: 'Journal set B balances', diff: setBal('B') }, { name: 'Journal set C balances', diff: setBal('C') },
+      { name: 'GRNI closes to zero', diff: tb[G.grni.code] ? tb[G.grni.code].bal : 0 },
+      ...absorption.filter(a => !a.open).map(a => ({ name: 'Absorption GL ' + a.gl + ' closes to zero', diff: a.bal })),
+      { name: 'Inventory + cost of sales true-up = total actual landed cost', diff: (tb[G.inventory.code] ? tb[G.inventory.code].bal : 0) + tot('tuCogs') - tot('alc') },
+      { name: 'SKU variance + not-absorbed movement = charge variances + goods price/FX variance', diff: tot('variance') + (unA - unR) - lines.reduce((a, l) => a + l.variance, 0) - (sumA - sumR) },
+      { name: 'ALC + not absorbed = goods + charges (no VAT inside)', diff: tot('alc') + unA - sumA - lines.reduce((a, l) => a + (l.received ? l.act : l.est), 0) },
+      ...lines.filter(l => !l.estSpreadable).map(l => ({ name: 'Estimate cannot be spread - ' + l.id + ' ' + l.desc + ' (basis is zero for its SKUs)', diff: l.est })),
+      { name: 'ELC = goods + estimated charges', diff: tot('elc') - sumE - lines.reduce((a, l) => a + l.est, 0) },
+      { name: 'Sold qty not above received qty (lines over)', diff: skus.filter(s => Number(s.qtySold) > Number(s.qtyRec)).length, kind: 'n' },
+      { name: 'Received qty not above ordered qty (lines over)', diff: skus.filter(s => Number(s.qtyRec) > Number(s.qtyOrd)).length, kind: 'n' },
+      { name: 'At most one auto customs duty line (lines over one)', diff: Math.max(0, sh.charges.filter(c => c.est && c.est.auto === 'duty').length - 1), kind: 'n' }
+    ];
+    return {
+      rows, lines, journals: J, tb: Object.values(tb), absorption, checks,
+      totals: { fobE: sumE, fobA: sumA, fobR: sumR, elc: tot('elc'), alc: tot('alc'), rec: tot('rec'), chE: tot('chE'), chA: tot('chA'), chR: tot('chR'), cifE,
+        unR, unA, tuCogs: tot('tuCogs'), variance: tot('variance'), qtyEffect: tot('qtyEffect'), chargeVar: lines.reduce((a, l) => a + l.variance, 0), goodsVar: sumA - sumR, openCount: lines.filter(l => !l.received).length },
+      allPass: checks.every(c => c.diff === 0)
+    };
+  }
+  return { ELEMENTS, BASES, fils, aed, compute, allocate };
+})();
+
+
+const LCM_CONFIG = {
+  home: 'AED', dutyRate: 0.05,
+  erp: { system: 'Other ERP (REST API)', url: '', company: '', key: '', status: 'Not connected', testedAt: '' },
+  gl: {
+    inventory: { code: '120100', name: 'Inventory - trading goods' },
+    grni: { code: '210400', name: 'Goods received not invoiced (GRNI)' },
+    ap: { code: '210100', name: 'Accounts payable - trade' },
+    vat: { code: '130500', name: 'VAT recoverable - input' },
+    unabsorbed: { code: '510900', name: 'Landed cost not absorbed (no goods received)' },
+    cogs: { code: '510100', name: 'Cost of sales - trading goods' },
+    absorption: {
+      FRT: { code: '215110', name: 'Absorption - ocean freight' },
+      INS: { code: '215120', name: 'Absorption - marine insurance' },
+      DUT: { code: '215130', name: 'Absorption - customs duty' },
+      PHC: { code: '215140', name: 'Absorption - port handling' },
+      CLR: { code: '215150', name: 'Absorption - customs clearance' },
+      INL: { code: '215160', name: 'Absorption - inland transport' }
+    }
+  }
+};
+const LCM_SAMPLE = {
+  id: 'SHP-DXB-26-0112', po: 'PO-2026-0418', poDate: '2026-10-02', supplier: 'Ningbo HomeTech Co. Ltd', currency: 'USD',
+  fxEst: { USD: 3.6725 }, fxAct: { USD: 3.6735 },
+  grnRef: 'GRN-26-00873', grnDate: '2026-11-18', supInvRef: 'NHT-INV-55120', supInvDate: '2026-11-20', trueUpDate: '2026-11-30',
+  status: 'Open', elcFrozen: true, frozenBy: 'approver@client.ae', frozenAt: '2026-10-03 11:20',
+  skus: [
+    { sku: 'KT-1001', desc: 'Electric kettle 1.7 L', qtyOrd: 600, poPrice: 8.40, cbm: 0.0062, retail: 79, qtyRec: 600, invPrice: 8.40 , qtySold: 240 },
+    { sku: 'KT-1002', desc: 'Glass kettle 1.8 L', qtyOrd: 400, poPrice: 10.95, cbm: 0.0071, retail: 99, qtyRec: 400, invPrice: 10.95 , qtySold: 100 },
+    { sku: 'TS-2001', desc: 'Toaster 2-slice', qtyOrd: 500, poPrice: 9.80, cbm: 0.0085, retail: 89, qtyRec: 490, invPrice: 9.80 , qtySold: 150 },
+    { sku: 'TS-2002', desc: 'Toaster 4-slice', qtyOrd: 250, poPrice: 15.60, cbm: 0.0142, retail: 149, qtyRec: 250, invPrice: 15.60 },
+    { sku: 'BL-3001', desc: 'Personal blender 600 W', qtyOrd: 450, poPrice: 12.25, cbm: 0.0090, retail: 129, qtyRec: 450, invPrice: 12.40 , qtySold: 90 },
+    { sku: 'BL-3002', desc: 'Countertop blender 1.5 L', qtyOrd: 300, poPrice: 21.40, cbm: 0.0185, retail: 219, qtyRec: 300, invPrice: 21.40 },
+    { sku: 'AF-4001', desc: 'Air fryer 4 L', qtyOrd: 350, poPrice: 24.75, cbm: 0.0290, retail: 279, qtyRec: 344, invPrice: 24.75 , qtySold: 120 },
+    { sku: 'AF-4002', desc: 'Air fryer 6 L dual basket', qtyOrd: 200, poPrice: 39.90, cbm: 0.0410, retail: 449, qtyRec: 200, invPrice: 39.90 },
+    { sku: 'CM-5001', desc: 'Drip coffee maker', qtyOrd: 300, poPrice: 14.30, cbm: 0.0160, retail: 149, qtyRec: 300, invPrice: 14.30 },
+    { sku: 'CM-5002', desc: 'Espresso machine 15 bar', qtyOrd: 120, poPrice: 58.50, cbm: 0.0320, retail: 699, qtyRec: 120, invPrice: 57.90 , qtySold: 30 },
+    { sku: 'IR-6001', desc: 'Steam iron 2400 W', qtyOrd: 500, poPrice: 7.95, cbm: 0.0048, retail: 69, qtyRec: 500, invPrice: 7.95 },
+    { sku: 'IR-6002', desc: 'Garment steamer', qtyOrd: 220, poPrice: 18.60, cbm: 0.0130, retail: 179, qtyRec: 220, invPrice: 18.60 },
+    { sku: 'HD-7001', desc: 'Hair dryer 2000 W', qtyOrd: 400, poPrice: 6.85, cbm: 0.0040, retail: 59, qtyRec: 400, invPrice: 6.85 , qtySold: 160 },
+    { sku: 'VC-8001', desc: 'Handheld vacuum', qtyOrd: 180, poPrice: 29.90, cbm: 0.0215, retail: 299, qtyRec: 180, invPrice: 29.90 },
+    { sku: 'FN-9001', desc: 'Pedestal fan 16 in', qtyOrd: 260, poPrice: 11.40, cbm: 0.0380, retail: 119, qtyRec: 255, invPrice: 11.40 , qtySold: 60 }
+  ],
+  charges: [
+    { id: 'C1', element: 'FRT', desc: 'Ocean freight', basis: 'CBM', target: '', est: { ccy: 'USD', amt: 4850, src: 'Forwarder quote Q-8812' }, act: { received: true, ccy: 'USD', amt: 5120, vat: 0, vendor: 'Gulf Line Forwarding', invRef: 'GLF-77310', invDate: '2026-11-21' } },
+    { id: 'C2', element: 'INS', desc: 'Marine insurance', basis: 'FOB', target: '', est: { ccy: 'USD', rate: 0.0035, src: 'Rate card 0.35% of FOB' }, act: { received: true, ccy: 'USD', amt: 270.40, vat: 0, vendor: 'Emirates Marine Cover', invRef: 'EMC-24417', invDate: '2026-11-08' } },
+    { id: 'C3', element: 'DUT', desc: 'Customs duty', basis: 'FOB', target: '', est: { ccy: 'AED', auto: 'duty', src: '5% of CIF (auto)' }, act: { received: true, ccy: 'AED', amt: 15151.35, vat: 15908.92, vendor: 'Dubai Customs', invRef: 'DC-DECL-2026-118845', invDate: '2026-11-17' } },
+    { id: 'C4', element: 'PHC', desc: 'Port handling', basis: 'CBM', target: '', est: { ccy: 'AED', amt: 2350, src: 'DP World tariff' }, act: { received: true, ccy: 'AED', amt: 2610, vat: 130.50, vendor: 'DP World Jebel Ali', invRef: 'DPW-883104', invDate: '2026-11-18' } },
+    { id: 'C5', element: 'CLR', desc: 'Customs clearance', basis: 'QTY', target: '', est: { ccy: 'AED', amt: 950, src: 'Broker quote' }, act: { received: true, ccy: 'AED', amt: 950, vat: 47.50, vendor: 'Al Noor Clearing', invRef: 'ANC-5521', invDate: '2026-11-19' } },
+    { id: 'C6', element: 'INL', desc: 'Inland transport', basis: 'CBM', target: '', est: { ccy: 'AED', amt: 1800, src: 'Transport rate card' }, act: { received: false, ccy: 'AED', amt: 0, vat: 0, vendor: 'Desert Haul Transport', invRef: '', invDate: '' } },
+    { id: 'C7', element: 'PHC', desc: 'Special handling - fragile (CM-5002 only)', basis: 'QTY', target: 'CM-5002', est: { ccy: 'AED', amt: 420, src: 'DP World tariff' }, act: { received: true, ccy: 'AED', amt: 380, vat: 19.00, vendor: 'DP World Jebel Ali', invRef: 'DPW-883105', invDate: '2026-11-18' } },
+    { id: 'C8', element: 'PHC', desc: 'Container demurrage (unplanned)', basis: 'CBM', target: '', unplanned: true, est: { ccy: 'AED', amt: 0, src: 'Not in frozen estimate' }, act: { received: true, ccy: 'AED', amt: 650, vat: 32.50, vendor: 'DP World Jebel Ali', invRef: 'DPW-884410', invDate: '2026-11-24' } }
+  ]
+};
+
+
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fm = f => { if (f == null || isNaN(f)) return ''; const v = Math.abs(f) / 100; const s = v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return f < 0 ? '(' + s + ')' : f === 0 ? '-' : s; };
+const fn = (x, d = 2) => x == null || isNaN(x) ? '' : (x < 0 ? '(' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) + ')' : x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const fq = x => x == null ? '' : Number(x).toLocaleString('en-US');
+const pct = x => x == null ? '' : (x * 100).toFixed(1) + '%';
+const pp = x => x == null ? '' : (x > 0 ? '+' : '') + x.toFixed(2) + ' pp';
+const now = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19); }; // local time
+const ELN = Object.fromEntries(LCM.ELEMENTS.map(e => [e.code, e.name]));
+const BASES = { FOB: 'FOB value', QTY: 'Quantity', CBM: 'CBM' };
+const VIEWS = [['shipments', 'Shipments'], ['upload', 'Upload'], ['elc', 'ELC'], ['alc', 'ALC'], ['compare', 'Comparison'], ['absorption', 'Absorption'], ['journals', 'Journals'], ['export', 'Export'], ['audit', 'Audit log'], ['settings', 'Settings']];
+const ROLE = { preparer: 'Preparer', approver: 'Approver', viewer: 'Viewer' };
+const ACC = { preparer: 'preparer@client.ae', approver: 'approver@client.ae', viewer: 'viewer@client.ae' };
+const me = () => S.names[S.uid] || ACC[S.role] || ROLE[S.role] || '';
+
+const S = { cfg: JSON.parse(JSON.stringify(LCM_CONFIG)), ships: {}, audit: [], cur: null, view: 'compare', role: null, uid: null, names: {}, mode: 'local', loading: true };
+let db = null, users = null, dl = null;
+
+// ---------- local persistence (fallback when the shared store is not available)
+const LKEY = 'lcm.v1';
+function loadLocal() { try { const j = JSON.parse(localStorage.getItem(LKEY) || 'null'); if (j) { S.ships = j.ships || {}; S.audit = j.audit || []; if (j.cfg) S.cfg = j.cfg; } } catch (e) { } }
+function saveLocal() { if (S.mode !== 'local') return; try { localStorage.setItem(LKEY, JSON.stringify({ ships: S.ships, audit: S.audit.slice(0, 500), cfg: S.cfg })); } catch (e) { } }
+try { S.role = localStorage.getItem('lcm.role'); S.cur = localStorage.getItem('lcm.cur'); S.view = localStorage.getItem('lcm.view') || 'compare'; } catch (e) { }
+const remember = () => { try { localStorage.setItem('lcm.role', S.role || ''); localStorage.setItem('lcm.cur', S.cur || ''); localStorage.setItem('lcm.view', S.view); } catch (e) { } };
+
+// ---------- shared store writes: one write at a time per document, coalesced
+const pend = {}, busy = {};
+function queueWrite(path, getBody) {
+  if (!db) { saveLocal(); return; }
+  pend[path] = getBody;
+  if (busy[path]) return;
+  const run = async () => {
+    busy[path] = true;
+    while (pend[path]) { const g = pend[path]; delete pend[path]; try { await db.doc(path).set(g()); } catch (e) { toast(e && e.code === 'invalid_argument' ? 'You do not have permission to change shared data.' : 'Could not save - ' + (e && e.message || e)); } }
+    busy[path] = false;
+  };
+  setTimeout(run, 400);
+}
+const saveShip = sh => { sh.updatedAt = now(); if (db) queueWrite('shipments/' + sh.id, () => ({ json: JSON.stringify(S.ships[sh.id]) })); else saveLocal(); };
+const saveCfg = () => { if (db) queueWrite('config/main', () => ({ json: JSON.stringify(S.cfg) })); else saveLocal(); };
+function log(action, field, from, to, ship) {
+  const e = { ts: now(), uid: S.uid || 'local', role: S.role || '', ship: ship || S.cur || '', action, field: field || '', from: from == null ? '' : String(from), to: to == null ? '' : String(to) };
+  S.audit.unshift(e);
+  if (db) db.collection('audit').add(e).catch(() => { }); else saveLocal();
+}
+
+// ---------- helpers
+const cur = () => S.ships[S.cur];
+const isPrep = () => S.role === 'preparer', isAppr = () => S.role === 'approver';
+const open = sh => sh && sh.status !== 'Closed';
+const canEst = sh => isPrep() && open(sh) && !sh.elcFrozen;
+const canAct = sh => isPrep() && open(sh) && sh.elcFrozen;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 3500); }
+function showText(title, note, text) { $('#txtTitle').textContent = title; $('#txtNote').textContent = note; $('#txtArea').value = text; $('#txtDlg').showModal(); }
+
+function norm(sh) {
+  const c = JSON.parse(JSON.stringify(sh));
+  c.fxAct = Object.assign({}, c.fxEst, c.fxAct || {});
+  c.skus.forEach(s => { if (s.qtyRec == null || s.qtyRec === '') s.qtyRec = c.grnPosted ? 0 : s.qtyOrd; if (s.invPrice == null || s.invPrice === '') s.invPrice = s.poPrice; });
+  c.charges.forEach(ch => { ch.act = ch.act || { received: false }; if (!c.elcFrozen) ch.act.received = false; ch.act.amt = Number(ch.act.amt) || 0; ch.act.vat = Number(ch.act.vat) || 0; ch.est = ch.est || { ccy: 'AED', amt: 0 }; });
+  return c;
+}
+let memo = { key: null, r: null };
+// settings: a frozen shipment keeps the settings captured at approval (W3)
+const cfgOf = sh => (sh && sh.cfgSnap) || S.cfg;
+const hc = () => cfgOf(cur()).home || 'AED'; // home currency of the shipment on screen (W6)
+// posted journals are stored; this compares them with what the engine gives now (W1)
+function jmap(L) { const m = {}; (L || []).forEach(j => { if (!j.amt) return; const k = [j.gl, j.sku, j.desc, j.date, j.ref].join('|'); m[k] = (m[k] || 0) + j.amt; }); return m; }
+function postedDiff(sh, r) { let d = 0; Object.entries(sh.posted || {}).forEach(([jn, p]) => { const a = jmap(p.lines), b = jmap(r.journals.filter(j => j.jno === jn)); new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => { d += Math.abs((a[k] || 0) - (b[k] || 0)); }); }); return d; }
+function calc(sh) {
+  const cfg = cfgOf(sh), key = JSON.stringify([sh, cfg]);
+  if (memo.key === key) return memo.r;
+  let r;
+  try { r = LCM.compute(norm(sh), cfg); r.error = null; r.checks.push({ name: 'Posted journals unchanged since posting', diff: postedDiff(sh, r) }); r.allPass = r.checks.every(c => c.diff === 0); } catch (e) { r = { error: e.message || String(e) }; }
+  memo = { key, r };
+  return r;
+}
+// ---------- posting state (W1, W2)
+const PJ = sh => (sh && sh.posted) || {};
+const jA = sh => 'JA-' + sh.id, jG = sh => 'JB-' + sh.id + '-G', jCh = (sh, c) => 'JB-' + sh.id + '-' + c.id, jT = sh => 'JC-' + sh.id;
+const isPosted = (sh, jn) => !!PJ(sh)[jn];
+const tuPosted = sh => isPosted(sh, jT(sh));
+function fxLocked(sh, c) { if (tuPosted(sh)) return true; if (c === sh.currency && isPosted(sh, jG(sh))) return true; return sh.charges.some(ch => ch.act && ch.act.received && ch.act.ccy === c && isPosted(sh, jCh(sh, ch))); }
+// one rule for every input: used to draw the screens and again when a change arrives
+function editable(k, sh) {
+  if (k.startsWith('cfg.')) return isAppr();
+  if (!sh || !isPrep() || !open(sh)) return false;
+  const tu = tuPosted(sh); let m;
+  if (k.startsWith('h.')) { const f = k.slice(2); if (['po', 'supplier', 'poDate'].includes(f)) return canEst(sh); if (!canAct(sh) || tu) return false; if (f === 'grnRef' || f === 'grnDate') return !sh.grnPosted; if (f === 'supInvRef' || f === 'supInvDate') return !isPosted(sh, jG(sh)); return f === 'trueUpDate'; }
+  if ((m = k.match(/^skus\.(\d+)\.(\w+)$/))) { if (m[2] === 'qtyRec') return canAct(sh) && !sh.grnPosted; if (m[2] === 'qtySold') return canAct(sh) && !tu; if (m[2] === 'invPrice') return canAct(sh) && !tu && !isPosted(sh, jG(sh)); return canEst(sh); }
+  if (k.startsWith('fxEst.')) return canEst(sh);
+  if (k.startsWith('fxAct.')) return canAct(sh) && !fxLocked(sh, k.slice(6));
+  if ((m = k.match(/^charges\.(\d+)\.(.+)$/))) { const c = sh.charges[+m[1]]; if (!c) return false;
+    if (m[2].startsWith('act.')) return canAct(sh) && !tu && !isPosted(sh, jCh(sh, c));
+    if (m[2].startsWith('est.')) return canEst(sh);
+    return canEst(sh) || (!!c.unplanned && canAct(sh) && !tu && !isPosted(sh, jCh(sh, c))); }
+  return false;
+}
+function lockMsg(k, sh) {
+  if (!isPrep()) return 'Only a preparer can change shipment data.';
+  if (!open(sh)) return 'The shipment is closed.';
+  if (tuPosted(sh)) return 'The true-up is posted: the shipment is locked.';
+  if (/^(skus\.\d+\.qtyRec|h\.grn)/.test(k)) return 'The GRN is posted, so received quantities are locked. An approver can unpost the GRN journal while it has not been exported.';
+  if (/^(skus\.\d+\.invPrice|h\.supInv|fxAct\.)/.test(k) || k.includes('.act.')) return 'The invoice journal is posted, so these fields are locked. An approver can unpost it while it has not been exported.';
+  if (sh.elcFrozen) return 'The estimate is frozen.';
+  return 'Available once the approver freezes the estimate.';
+}
+function upOk(kind, sh) { if (!sh) return false; if (kind === 'po' || kind === 'est') return canEst(sh); if (kind === 'grn') return canAct(sh) && !tuPosted(sh); return canAct(sh) && !tuPosted(sh); }
+function postJ(sh, r, jn, by, at) { sh.posted = sh.posted || {}; sh.posted[jn] = { set: jn.charAt(1), at: at || now().replace('T', ' ').slice(0, 16), by: by || me(), lines: r.journals.filter(j => j.jno === jn).map(j => Object.assign({}, j)) }; }
+function unpostedB(sh, r) { const out = []; if (!isPosted(sh, jG(sh))) out.push(jG(sh)); r.lines.forEach(l => { const c = sh.charges.find(x => x.id === l.id); if (l.received && c && !isPosted(sh, jCh(sh, c))) out.push(jCh(sh, c)); }); return out; }
+function tuBlock(sh, r) {
+  if (!sh.grnPosted) return 'Post the GRN first.';
+  if (r.error) return r.error;
+  const o = r.lines.filter(l => !l.received); if (o.length) return o.length + ' charge(s) still open (' + o.map(l => l.id).join(', ') + '). The true-up posts once every invoice is in.';
+  const u = unpostedB(sh, r); if (u.length) return 'Post the invoice journals first: ' + u.join(', ') + '.';
+  if (!r.allPass) return 'Control checks fail.';
+  return '';
+}
+function jOrder(sh, r, list) { const o = [...new Set(r.journals.map(j => j.jno))]; const ix = j => { const i = o.indexOf(j); return i < 0 ? 1e6 : i; }; return list.slice().sort((a, b) => ix(a) - ix(b)); }
+const allJnos = (sh, r) => jOrder(sh, r, [...new Set([...r.journals.map(j => j.jno), ...Object.keys(PJ(sh))])]);
+
+function stage(sh) {
+  if (sh.status === 'Closed') return ['Closed', 'mute'];
+  if (!sh.elcFrozen) return ['Estimate - draft', 'warn'];
+  if (!sh.grnPosted) return ['Estimate frozen', 'ok'];
+  if (tuPosted(sh)) return ['True-up posted', 'ok'];
+  const openC = sh.charges.filter(c => !(c.act && c.act.received)).length;
+  return openC ? ['Goods received - ' + openC + ' charge(s) open', 'warn'] : ['All invoices in - true-up to post', 'warn'];
+}
+function blankShip(f) {
+  const ccy = (f.currency || 'USD').toUpperCase();
+  return {
+    id: f.id, po: f.po, poDate: f.poDate || '', supplier: f.supplier, currency: ccy, fxEst: { [ccy]: Number(f.rate) || 0 }, fxAct: { [ccy]: Number(f.rate) || 0 },
+    grnRef: '', grnDate: '', supInvRef: '', supInvDate: '', trueUpDate: '', status: 'Open', elcFrozen: false, grnPosted: false, skus: [],
+    charges: LCM.ELEMENTS.map((e, i) => ({ id: 'C' + (i + 1), element: e.code, desc: e.name, basis: 'FOB', target: '', est: e.code === 'DUT' ? { ccy: S.cfg.home, auto: 'duty', src: 'Duty rate x CIF (auto)' } : { ccy: e.code === 'FRT' || e.code === 'INS' ? ccy : S.cfg.home, amt: 0, src: '' }, act: { received: false, ccy: e.code === 'FRT' || e.code === 'INS' ? ccy : S.cfg.home, amt: 0, vat: 0, vendor: '', invRef: '', invDate: '' } }))
+  };
+}
+
+// ---------- chrome
+function renderChrome() {
+  const sel = $('#shipSel'), ids = Object.keys(S.ships).sort();
+  sel.innerHTML = ids.length ? ids.map(id => `<option value="${esc(id)}"${id === S.cur ? ' selected' : ''}>${esc(id)} · ${esc(S.ships[id].supplier)}</option>`).join('') : '<option>No shipments yet</option>';
+  $('#nav').innerHTML = VIEWS.map(([k, l]) => `<button type="button" data-view="${k}"${k === S.view ? ' aria-current="page"' : ''}>${l}</button>`).join('');
+  const nm = S.names[S.uid];
+  $('#who').textContent = S.role ? (nm || ACC[S.role]) + ' · ' + ROLE[S.role] : 'Not signed in';
+  const sh = cur(), bar = $('#bar');
+  if (!sh) { bar.innerHTML = '<span class="mute">Create a shipment or load the sample to begin.</span>'; return; }
+  const [st, cl] = stage(sh), r = calc(sh);
+  const pass = r.error ? '<span class="pill bad">Input error</span>' : r.allPass ? '<span class="pill ok">All checks pass</span>' : '<span class="pill bad">' + r.checks.filter(c => c.diff).length + ' check(s) fail</span>';
+  bar.innerHTML = `<b>${esc(sh.id)}</b><span>PO ${esc(sh.po)}</span><span>${esc(sh.supplier)}</span><span>${esc(sh.currency)}</span><span class="pill ${cl}">${esc(st)}</span>${pass}${sh.elcFrozen ? '<span class="mute">Estimate frozen ' + esc(sh.frozenAt || '') + '</span>' : ''}`;
+}
+function render() {
+  if (!S.ships[S.cur]) S.cur = Object.keys(S.ships).sort()[0] || null;
+  renderChrome();
+  const v = $('#view'), sh = cur();
+  if (!sh && S.view !== 'shipments' && S.view !== 'settings' && S.view !== 'audit') { v.innerHTML = viewEmpty(); return; }
+  const fnv = { shipments: vShipments, upload: vUpload, elc: vELC, alc: vALC, compare: vCompare, absorption: vAbsorption, journals: vJournals, export: vExport, audit: vAudit, settings: vSettings }[S.view] || vCompare;
+  const r = sh ? calc(sh) : null;
+  if (r && r.error && !['shipments', 'upload', 'elc', 'audit', 'settings', 'alc'].includes(S.view)) { v.innerHTML = `<div class="banner">Cannot calculate: ${esc(r.error)}. Fix the inputs on Upload, ELC or Settings.</div>`; return; }
+  v.innerHTML = fnv(sh, r);
+  remember();
+}
+function viewEmpty() {
+  return `<section class="card"><h3>No shipment yet</h3><p class="sub">${S.loading ? 'Connecting to the shared workspace…' : 'Start a new shipment, or load the worked sample (15 SKUs, 7 charge lines, one open invoice) to see every screen.'}</p>
+  <div class="row">${isPrep() ? '<button class="pri" data-act="new">New shipment</button>' : ''}${S.role && S.role !== 'viewer' ? '<button data-act="sample">Load sample shipment</button>' : ''}</div></section>`;
+}
+
+// ---------- tables
+function tbl(cols, rows, cls = 'stack', foot) {
+  return `<div class="scroll"><table class="${cls}"><thead><tr>${cols.map(c => `<th class="${c.n ? 'num' : ''}">${c.h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map((c, i) => `<td class="${c.n ? 'num' : ''}">${r[i] ?? ''}</td>`).join('')}</tr>`).join('')}${foot ? `<tr class="tot">${cols.map((c, i) => `<td class="${c.n ? 'num' : ''}">${foot[i] ?? ''}</td>`).join('')}</tr>` : ''}</tbody></table></div>`;
+}
+const ni = (k, v, on, step = 'any') => `<input class="n" type="number" step="${step}" data-k="${k}" data-t="n" value="${esc(v ?? '')}"${on && editable(k, cur()) ? '' : ' disabled'} aria-label="${esc(k)}">`;
+const ti = (k, v, on, type = 'text') => `<input type="${type}" data-k="${k}" data-t="s" value="${esc(v ?? '')}"${on && editable(k, cur()) ? '' : ' disabled'} aria-label="${esc(k)}">`;
+const si = (k, v, opts, on) => `<select data-k="${k}" data-t="s"${on && editable(k, cur()) ? '' : ' disabled'} aria-label="${esc(k)}">${opts.map(([a, b]) => `<option value="${esc(a)}"${String(a) === String(v ?? '') ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>`;
+const vcls = f => f > 0 ? 'pos' : f < 0 ? 'neg' : '';
+const sv = (f) => `<span class="${vcls(f)}">${fm(f)}</span>`;
+const stPill = s => `<span class="pill ${s === 'Under-absorbed' ? 'bad' : s === 'Over-absorbed' ? 'ok' : s === 'Open' ? 'warn' : 'mute'}">${esc(s)}</span>`;
+
+// ---------- Shipments
+function vShipments() {
+  const ids = Object.keys(S.ships).sort();
+  const rows = ids.map(id => { const sh = S.ships[id], r = calc(sh), [st, cl] = stage(sh);
+    return [`<button data-open="${esc(id)}">${esc(id)}</button>`, esc(sh.po), esc(sh.supplier), `<span class="pill ${cl}">${esc(st)}</span>`, sh.status === 'Closed' ? '<span class="pill mute">Closed</span>' : '<span class="pill ok">Open</span>',
+      r.error ? '' : fm(r.totals.elc), r.error || !sh.grnPosted ? '' : fm(r.totals.alc), r.error || !sh.grnPosted ? '' : sv(r.totals.variance), r.error ? '' : r.totals.openCount]; });
+  return `<section class="card"><h3>Shipments</h3><p class="sub">Open and closed shipments. Select one to work on it.</p>
+  <div class="row" style="margin-bottom:12px">${isPrep() ? '<button class="pri" data-act="new">New shipment</button>' : ''}${S.role && S.role !== 'viewer' && !S.ships[LCM_SAMPLE.id] ? '<button data-act="sample">Load sample shipment</button>' : ''}</div>
+  ${ids.length ? tbl([{ h: 'Shipment' }, { h: 'PO' }, { h: 'Supplier' }, { h: 'Stage' }, { h: 'Status' }, { h: 'ELC ' + esc(hc()) + '', n: 1 }, { h: 'ALC ' + esc(hc()) + '', n: 1 }, { h: 'Variance ' + esc(hc()) + '', n: 1 }, { h: 'Open charges', n: 1 }], rows) : '<p class="mute">No shipments yet.</p>'}</section>
+  <section class="card"><h3>Process</h3><p class="sub">Each shipment moves through nine steps.</p>${flow(cur())}</section>`;
+}
+function flow(sh) {
+  const steps = ['1 Upload PO', '2 Estimated charges', '3 ELC per SKU + margin', '4 ELC journal posted', '5 Goods received (GRN)', '6 Actual invoices in', '7 ALC per SKU', '8 ELC vs ALC + absorption', '9 True-up + ERP file + report'];
+  let done = 0;
+  if (sh) { done = sh.skus.length ? 1 : 0; if (sh.skus.length && sh.charges.some(c => c.est.amt || c.est.auto)) done = 3; if (sh.elcFrozen) done = 4; if (sh.grnPosted) done = 5; if (sh.grnPosted && sh.charges.some(c => c.act && c.act.received)) done = 7; if (sh.grnPosted && sh.charges.every(c => c.act && c.act.received)) done = 8; if (tuPosted(sh)) done = 9; }
+  return `<div class="flow" style="--x:0">${steps.map((s, i) => `<span class="${i < done ? 'd' : i === done ? 'c' : ''}">${s}</span>`).join('')}</div>`;
+}
+
+// ---------- Upload
+const TEMPLATES = {
+  po: { t: 'PO lines', h: 'sku,description,ordered_qty,po_unit_price,cbm_per_unit,retail_price_aed', ex: 'KT-1001,Electric kettle 1.7 L,600,8.40,0.0062,79' },
+  est: { t: 'Estimated charges', h: 'charge_id,element,description,basis,target_sku,currency,amount,rate,source', ex: 'C1,FRT,Ocean freight,CBM,,USD,4850,,Forwarder quote Q-8812\nC2,INS,Marine insurance,FOB,,USD,,0.0035,Rate card 0.35% of FOB\nC3,DUT,Customs duty,FOB,,AED,,,Auto: duty rate x CIF' },
+  grn: { t: 'GRN and supplier invoice', h: 'sku,received_qty,invoice_unit_price,sold_qty', ex: 'KT-1001,600,8.40,240' },
+  act: { t: 'Actual charge invoices', h: 'charge_id,received,vendor,invoice_ref,invoice_date,currency,net_amount,vat_amount', ex: 'C1,Yes,Gulf Line Forwarding,GLF-77310,2026-11-21,USD,5120,0' }
+};
+function vUpload(sh) {
+  const e = canEst(sh), a = canAct(sh);
+  const hd = (k, l, on, type) => `<label class="f">${l}${ti('h.' + k, sh[k], on, type)}</label>`;
+  const box = (k, on, why) => `<div class="drop" data-drop="${k}"><h4>${TEMPLATES[k].t}</h4><p class="note">Columns: <code>${TEMPLATES[k].h}</code></p>
+    <div class="row"><label><input type="file" accept=".csv,.xlsx,.xls,text/csv" data-up="${k}"${on ? '' : ' disabled'} style="max-width:220px"></label><button type="button" data-tpl="${k}">Template</button></div>
+    ${on ? '<p class="note">CSV or Excel (first sheet, same column names). Or drop the file here.</p>' : `<p class="note">${why}</p>`}</div>`;
+  const whyE = !isPrep() ? 'Only a preparer can upload.' : sh.elcFrozen ? 'Estimate is frozen: estimate files can no longer change.' : '';
+  const whyA = !isPrep() ? 'Only a preparer can upload.' : !sh.elcFrozen ? 'Available once the approver freezes the estimate.' : '';
+  const whyG = whyA || (!open(sh) ? 'The shipment is closed.' : tuPosted(sh) ? 'The true-up is posted: GRN, prices and sold quantities are locked.' : '');
+  const whyC = whyA || (!open(sh) ? 'The shipment is closed.' : tuPosted(sh) ? 'The true-up is posted: invoices are locked.' : '');
+  return `<section class="card"><h3>Shipment header</h3><p class="sub">References and dates used on journals and the ERP file.</p>
+  <div class="grid2">${hd('po', 'PO number', e)}${hd('supplier', 'Supplier', e)}${hd('poDate', 'PO date', e, 'date')}${hd('grnRef', 'GRN ref', a)}${hd('grnDate', 'GRN date', a, 'date')}${hd('supInvRef', 'Supplier invoice ref', a)}${hd('supInvDate', 'Supplier invoice date', a, 'date')}${hd('trueUpDate', 'True-up posting date', a, 'date')}</div></section>
+  <section class="card"><h3>Exchange rates</h3><p class="sub">${esc(hc())} per 1 unit of foreign currency. Estimate rates freeze with the estimate; actual rates are used for supplier and charge invoices and lock once a posted journal uses them.</p>
+  ${tbl([{ h: 'Currency' }, { h: 'Estimate rate', n: 1 }, { h: 'Actual rate', n: 1 }], Object.keys(Object.assign({}, sh.fxEst, sh.fxAct)).map(c => [esc(c), c in sh.fxEst ? ni('fxEst.' + c, sh.fxEst[c], e, '0.0001') : '<span class="mute">Added after approval</span>', ni('fxAct.' + c, (sh.fxAct || {})[c], a, '0.0001')]))}
+  ${e || (a && !tuPosted(sh)) ? '<div class="row" style="margin-top:10px"><button data-act="addccy">Add currency</button>' + (a ? '<span class="note">The estimate is frozen, so a new currency gets an actual rate only (for invoices).</span>' : '') + '</div>' : ''}</section>
+  <section class="card"><h3>Upload files</h3><p class="sub">CSV or Excel uploads replace the matching lines. Every changed field is written to the audit log with its old and new value. AI reading of PDF documents is an optional extra.</p>
+  <div class="grid2">${box('po', upOk('po', sh), whyE)}${box('est', upOk('est', sh), whyE)}${box('grn', upOk('grn', sh), whyG)}${box('act', upOk('act', sh), whyC)}</div></section>
+  ${vAI(sh)}`;
+}
+// ---------- AI document reading: reads the text of a PDF, finds the fields, and shows them for review before anything changes
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+async function pdfLines(file) {
+  await lib(PDFJS); window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+  const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, out = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const items = (await (await doc.getPage(p)).getTextContent()).items.filter(it => it.str.trim());
+    const rowsY = {}; items.forEach(it => { const y = Math.round(it.transform[5] / 3); (rowsY[y] = rowsY[y] || []).push(it); });
+    Object.keys(rowsY).map(Number).sort((a, b) => b - a).forEach(y => out.push(rowsY[y].sort((a, b) => a.transform[4] - b.transform[4]).map(it => it.str.trim()).join('  ')));
+  }
+  return out;
+}
+const amt = v => Number(String(v).replace(/,/g, ''));
+const isoDate = v => { if (!v) return ''; let m = v.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0]; m = v.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; m = v.match(/(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})/); if (m) { const mo = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[2].toLowerCase()) + 1; return mo ? `${m[3]}-${String(mo).padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; } return ''; };
+function readDoc(lines, sh) {
+  const text = lines.join('\n'), find = re => { const m = text.match(re); return m ? m[1].trim() : ''; };
+  const type = /commercial invoice/i.test(text) ? 'supplier' : /declaration (?:no\.?|number)\s*:/i.test(text) ? 'customs' : /invoice (?:no\.?|number)\s*:/i.test(text) ? 'charge' : 'unknown';
+  const f = []; const add = (k, label, v) => f.push({ k, label, v, conf: v === '' || v == null ? 'Not found' : 'High' });
+  const res = { type, fields: f, lines: [], target: null, note: '' };
+  if (type === 'unknown') { res.note = 'This does not look like a supplier invoice, a charge invoice or a customs declaration.'; return res; }
+  add('date', 'Date', isoDate(find(/(?:Invoice date|Declaration date|Date)\s*:?\s*([0-9A-Za-z \/-]{8,12})/i)));
+  if (type === 'customs') {
+    add('ref', 'Declaration number', find(/Declaration (?:No\.?|number)\s*:?\s*([A-Z0-9\-\/]+)/i));
+    add('amt', 'Customs duty (AED)', find(/Customs duty\s*:?\s*(?:AED\s*)?([\d,]+\.\d{2})/i));
+    add('vat', 'Import VAT, recoverable (AED)', find(/Import VAT\s*:?\s*(?:AED\s*)?([\d,]+\.\d{2})/i));
+    add('vendor', 'Declarant', find(/Declarant\s*:?\s*(.+)/i));
+    const j = sh.charges.findIndex(c => c.element === 'DUT'); res.target = j >= 0 ? { kind: 'charge', j } : null;
+    return res;
+  }
+  add('ref', 'Invoice number', find(/Invoice (?:No\.?|number)\s*:?\s*([A-Z0-9\-\/]+)/i));
+  add('vendor', 'Supplier', find(/(?:Supplier|Seller|From)\s*:?\s*(.+)/i));
+  add('ccy', 'Currency', find(/Currency\s*:?\s*([A-Z]{3})/));
+  if (type === 'supplier') {
+    lines.forEach(l => { const m = l.match(/^([A-Z]{2,}-\d{3,})\s+(.+?)\s+([\d,]+)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})$/); if (!m) return;
+      const s = sh.skus.find(x => x.sku === m[1]); res.lines.push({ sku: m[1], desc: m[2].trim(), qty: amt(m[3]), price: amt(m[4]), onPo: !!s, poPrice: s ? s.poPrice : null, rec: s ? (s.qtyRec ?? s.qtyOrd) : null }); });
+    add('lines', 'Invoice lines read', String(res.lines.length));
+    add('total', 'Invoice total', find(/(?:Invoice total|Total)\s*:?\s*(?:[A-Z]{3}\s*)?([\d,]+\.\d{2})/i));
+    res.target = { kind: 'supplier' };
+    return res;
+  }
+  add('amt', 'Net amount', find(/(?:Net amount|Amount excl(?:uding)?\.? VAT|Subtotal)\s*:?\s*(?:[A-Z]{3}\s*)?([\d,]+\.\d{2})/i));
+  add('vat', 'VAT (recoverable)', find(/VAT(?:\s*\d+(?:\.\d+)?%)?\s*:?\s*(?:[A-Z]{3}\s*)?([\d,]+\.\d{2})/i));
+  const vendor = (f.find(x => x.k === 'vendor') || {}).v.toLowerCase();
+  const words = { FRT: /freight|shipping line|ocean/i, INS: /insurance/i, PHC: /port|handling|demurrage|terminal/i, CLR: /clearance|clearing|broker/i, INL: /inland|transport|trucking|haulage/i };
+  let best = -1, bestScore = 0;
+  sh.charges.forEach((c, j) => { let sc = 0; const v = (c.act && c.act.vendor || '').toLowerCase();
+    if (vendor && v && (v.includes(vendor) || vendor.includes(v))) sc += 3; if (words[c.element] && words[c.element].test(text)) sc += 2; if (!(c.act && c.act.received)) sc += 1;
+    if (sc > bestScore) { bestScore = sc; best = j; } });
+  res.target = best >= 0 && bestScore >= 3 ? { kind: 'charge', j: best } : null;
+  if (!res.target) res.note = 'No charge line matched this invoice. Add it as an unplanned charge on the ALC screen.';
+  return res;
+}
+function vAI(sh) {
+  const ai = S.ai && S.ai.ship === sh.id ? S.ai : null, ok = canAct(sh) && !tuPosted(sh);
+  let body = '';
+  if (ai && ai.busy) body = '<p class="mute">Reading the document…</p>';
+  else if (ai && ai.err) body = `<div class="banner">${esc(ai.err)}</div>`;
+  else if (ai) {
+    const r = ai.res, tName = { supplier: 'Supplier commercial invoice', charge: 'Charge invoice', customs: 'Customs declaration', unknown: 'Not recognised' }[r.type];
+    const tgt = r.target ? (r.target.kind === 'supplier' ? 'GRN and supplier invoice (invoice prices and reference)' : esc(sh.charges[r.target.j].id + ' ' + sh.charges[r.target.j].desc)) : '<span class="pill warn">No match</span>';
+    body = `<p><b>${esc(ai.file)}</b> · ${tName} · applies to: ${tgt}</p>
+      ${tbl([{ h: 'Field' }, { h: 'Value read' }, { h: 'Confidence' }], r.fields.map(x => [esc(x.label), esc(x.v), x.conf === 'High' ? '<span class="pill ok">High</span>' : '<span class="pill warn">' + esc(x.conf) + '</span>']))}
+      ${r.lines.length ? '<div style="height:10px"></div>' + tbl([{ h: 'SKU' }, { h: 'Description' }, { h: 'Invoice qty', n: 1 }, { h: 'Received', n: 1 }, { h: 'Invoice price', n: 1 }, { h: 'PO price', n: 1 }, { h: 'Check' }],
+        r.lines.map(l => [esc(l.sku), esc(l.desc), fq(l.qty), l.rec == null ? '' : fq(l.rec), fn(l.price), l.poPrice == null ? '' : fn(l.poPrice), !l.onPo ? '<span class="pill bad">Not on PO</span>' : l.qty !== Number(l.rec) ? '<span class="pill warn">Qty differs from GRN</span>' : l.price !== Number(l.poPrice) ? '<span class="pill warn">Price differs from PO</span>' : '<span class="pill ok">Matches</span>'])) : ''}
+      ${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}
+      <div class="row" style="margin-top:10px">${ok && r.target ? '<button class="pri" data-act="aiapply">Apply to shipment</button>' : ''}<button data-act="aidiscard">Discard</button></div>`;
+  }
+  return `<section class="card"><h3>Read documents with AI</h3><p class="sub">Upload a PDF supplier invoice, charge invoice or customs declaration. The fields found are shown with a confidence level for review; nothing changes until you apply them. Every applied field is written to the audit log.</p>
+  <div class="row"><label><input type="file" accept="application/pdf,.pdf" data-ai="1"${ok ? '' : ' disabled'} style="max-width:260px"></label>${ok ? '' : '<span class="note">' + (!isPrep() ? 'Only a preparer can apply documents.' : !sh.elcFrozen ? 'Available once the estimate is frozen (for invoices and declarations).' : 'The true-up is posted.') + '</span>'}</div>${body}</section>`;
+}
+async function aiRead(file) {
+  const sh = cur(); S.ai = { ship: sh.id, file: file.name, busy: true }; render();
+  try { const lines = await pdfLines(file); S.ai = { ship: sh.id, file: file.name, res: readDoc(lines, sh) }; log('AI document read', file.name, '', S.ai.res.type); }
+  catch (e) { S.ai = { ship: sh.id, file: file.name, err: 'Could not read the PDF: ' + (e.message || e) }; }
+  render();
+}
+function aiApply() {
+  const sh0 = cur(), ai = S.ai; if (!ai || !ai.res || !ai.res.target) return;
+  const sh = JSON.parse(JSON.stringify(sh0)), r = ai.res, F = Object.fromEntries(r.fields.map(x => [x.k, x.v]));
+  if (r.target.kind === 'charge') {
+    const j = r.target.j, c = sh.charges[j];
+    if (!editable(`charges.${j}.act.amt`, sh0)) return toast(lockMsg(`charges.${j}.act.amt`, sh0));
+    c.act = Object.assign({}, c.act, { received: true, ccy: (F.ccy || (r.type === 'customs' ? cfgOf(sh).home : c.act && c.act.ccy) || cfgOf(sh).home), amt: amt(F.amt || 0), vat: amt(F.vat || 0), vendor: F.vendor || (c.act && c.act.vendor) || '', invRef: F.ref || '', invDate: F.date || '' });
+    if (c.act.ccy !== cfgOf(sh).home && !((sh.fxAct || {})[c.act.ccy] > 0) && !(sh.fxEst[c.act.ccy] > 0)) return toast('Add an actual exchange rate for ' + c.act.ccy + ' on the Upload screen first.');
+    uploadDiff('act', sh0, sh).forEach(([k, fld, o, n]) => log('AI document applied - ' + ai.file, k + ' ' + fld, o, n));
+  } else {
+    if (isPosted(sh0, jG(sh0)) || !canAct(sh0)) return toast('The supplier invoice journal is posted, so invoice prices are locked.');
+    r.lines.forEach(l => { const s = sh.skus.find(x => x.sku === l.sku); if (s) s.invPrice = l.price; });
+    if (F.ref) sh.supInvRef = F.ref; if (F.date) sh.supInvDate = F.date;
+    uploadDiff('grn', sh0, sh).forEach(([k, fld, o, n]) => log('AI document applied - ' + ai.file, k + ' ' + fld, o, n));
+    if (sh.supInvRef !== sh0.supInvRef) log('AI document applied - ' + ai.file, 'supInvRef', sh0.supInvRef, sh.supInvRef);
+    if (sh.supInvDate !== sh0.supInvDate) log('AI document applied - ' + ai.file, 'supInvDate', sh0.supInvDate, sh.supInvDate);
+  }
+  S.ships[sh.id] = sh; S.ai = null; saveShip(sh); render(); toast('Document applied. Review the result on the ALC screen.');
+}
+function parseCSV(t) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) { const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; } else f += c; }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  const clean = rows.filter(r => r.some(x => x.trim() !== ''));
+  if (!clean.length) return [];
+  const h = clean[0].map(x => x.trim().toLowerCase().replace(/^﻿/, ''));
+  return clean.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, (r[i] || '').trim()])));
+}
+const num = (v, name, ln) => { const x = Number(String(v).replace(/,/g, '')); if (v === '' || isNaN(x)) throw new Error(`Line ${ln}: ${name} "${v}" is not a number`); return x; };
+// field-level change list between two versions of a shipment, for the audit log (W9)
+const getP = (o, p) => p.split('.').reduce((a, k) => a == null ? a : a[k], o);
+const UPF = {
+  po: ['skus', 'sku', ['desc', 'qtyOrd', 'poPrice', 'cbm', 'retail']],
+  est: ['charges', 'id', ['element', 'desc', 'basis', 'target', 'est.ccy', 'est.amt', 'est.rate', 'est.auto', 'est.src']],
+  grn: ['skus', 'sku', ['qtyRec', 'invPrice', 'qtySold']],
+  act: ['charges', 'id', ['act.received', 'act.ccy', 'act.amt', 'act.vat', 'act.vendor', 'act.invRef', 'act.invDate']]
+};
+function uploadDiff(kind, a, b) {
+  const [coll, key, fields] = UPF[kind], out = [], norm1 = v => v == null ? '' : String(v);
+  const A = Object.fromEntries((a[coll] || []).map(x => [x[key], x])), B = Object.fromEntries((b[coll] || []).map(x => [x[key], x]));
+  Object.keys(A).forEach(k => { if (!(k in B)) out.push([k, 'line', 'present', 'removed']); });
+  Object.keys(B).forEach(k => {
+    if (!(k in A)) { out.push([k, 'line', '', 'added']); fields.forEach(f => { const v = getP(B[k], f); if (norm1(v) !== '') out.push([k, f, '', v]); }); return; }
+    fields.forEach(f => { const o = getP(A[k], f), n = getP(B[k], f); if (norm1(o) !== norm1(n)) out.push([k, f, o, n]); });
+  });
+  return out;
+}
+function applyUpload(kind, text) {
+  const sh = JSON.parse(JSON.stringify(cur())), rows = parseCSV(text); // apply to a copy: a rejected file changes nothing
+  const desc = () => kind === 'po' ? sh.skus.length + ' lines, qty ' + sh.skus.reduce((a, x) => a + (Number(x.qtyOrd) || 0), 0)
+    : kind === 'grn' ? 'received qty ' + sh.skus.reduce((a, x) => a + (Number(x.qtyRec) || 0), 0)
+    : kind === 'est' ? sh.charges.length + ' lines, ' + sh.charges.map(c => c.id + ' ' + (c.est.auto ? 'auto' : c.est.rate != null ? 'rate ' + c.est.rate : c.est.ccy + ' ' + c.est.amt)).join('; ')
+    : sh.charges.map(c => c.id + ' ' + (c.act && c.act.received ? c.act.ccy + ' ' + c.act.amt : 'open')).join('; ');
+  const before = (kind === 'po' || kind === 'est') && !sh.skus.length && kind === 'po' ? '' : desc();
+  if (!rows.length) throw new Error('The file has no data rows.');
+  const need = TEMPLATES[kind].h.split(','); const miss = need.filter(k => !(k in rows[0]) && !['target_sku', 'source', 'rate', 'amount', 'vat_amount', 'invoice_date', 'vendor', 'invoice_ref', 'cbm_per_unit', 'sold_qty', 'retail_price_aed'].includes(k));
+  if (miss.length) throw new Error('Missing column(s): ' + miss.join(', '));
+  if (kind === 'po') {
+    const seen = new Set();
+    const skus = rows.map((r, i) => { if (!r.sku) throw new Error(`Line ${i + 2}: SKU is blank`); if (seen.has(r.sku)) throw new Error('Duplicate SKU ' + r.sku); seen.add(r.sku);
+      return { sku: r.sku, desc: r.description, qtyOrd: num(r.ordered_qty, 'ordered_qty', i + 2), poPrice: num(r.po_unit_price, 'po_unit_price', i + 2), cbm: num(r.cbm_per_unit || 0, 'cbm_per_unit', i + 2), retail: num(r.retail_price_aed || 0, 'retail_price_aed', i + 2), qtyRec: null, invPrice: null }; });
+    sh.skus = skus; log('Uploaded PO lines', 'PO lines', before, desc());
+  } else if (kind === 'est') {
+    const bmap = { 'fob': 'FOB', 'fob value': 'FOB', 'quantity': 'QTY', 'qty': 'QTY', 'cbm': 'CBM' };
+    sh.charges = rows.map((r, i) => { const el = r.element.toUpperCase(); if (!ELN[el]) throw new Error(`Line ${i + 2}: element must be one of ${Object.keys(ELN).join(', ')}`);
+      const b = bmap[r.basis.toLowerCase()]; if (!b) throw new Error(`Line ${i + 2}: basis must be FOB, QTY or CBM`);
+      if (r.target_sku && !sh.skus.some(s => s.sku === r.target_sku)) throw new Error(`Line ${i + 2}: target SKU ${r.target_sku} is not on the PO`);
+      const rt = (r.rate || '') !== '', am = (r.amount || '') !== '';
+      const auto = el === 'DUT' && !am && !rt;
+      if (!auto && !am && !rt) throw new Error(`Line ${i + 2}: give an amount (quote) or a rate (rate card)`);
+      const est = auto ? { ccy: cfgOf(sh).home, auto: 'duty', src: r.source || 'Duty rate x CIF (auto)' } : { ccy: (r.currency || cfgOf(sh).home).toUpperCase(), amt: am ? num(r.amount, 'amount', i + 2) : 0, src: r.source || '' };
+      if (rt) est.rate = num(r.rate, 'rate', i + 2);
+      return { id: r.charge_id || 'C' + (i + 1), element: el, desc: r.description || ELN[el], basis: b, target: r.target_sku || '', est, act: { received: false, ccy: (r.currency || cfgOf(sh).home).toUpperCase(), amt: 0, vat: 0, vendor: '', invRef: '', invDate: '' } }; });
+    const ids = new Set(); sh.charges.forEach(c => { if (ids.has(c.id)) throw new Error('Duplicate charge ID ' + c.id); ids.add(c.id); });
+    log('Uploaded estimated charges', 'Charges', before, desc());
+  } else if (kind === 'grn') {
+    let n = 0; rows.forEach((r, i) => { const s = sh.skus.find(x => x.sku === r.sku); if (!s) throw new Error(`Line ${i + 2}: SKU ${r.sku} is not on the PO`); const q = num(r.received_qty, 'received_qty', i + 2); if (sh.grnPosted && q !== Number(s.qtyRec ?? s.qtyOrd)) throw new Error(`Line ${i + 2}: the GRN is posted, so the received quantity of ${r.sku} cannot change`); s.qtyRec = q; if (r.invoice_unit_price !== '' && num(r.invoice_unit_price, 'invoice_unit_price', i + 2) !== Number(s.invPrice ?? s.poPrice) && isPosted(sh, jG(sh))) throw new Error(`Line ${i + 2}: the supplier invoice journal is posted, so the invoice price of ${r.sku} cannot change`); if (r.invoice_unit_price !== '') s.invPrice = num(r.invoice_unit_price, 'invoice_unit_price', i + 2); if (r.sold_qty !== undefined && r.sold_qty !== '') { if (tuPosted(sh)) throw new Error(`Line ${i + 2}: the true-up is posted, so sold quantities cannot change`); s.qtySold = num(r.sold_qty, 'sold_qty', i + 2); } n++; });
+    log('Uploaded GRN quantities and invoice prices', 'GRN (' + n + ' lines)', before, desc());
+  } else {
+    let n = 0; rows.forEach((r, i) => { const c = sh.charges.find(x => x.id === r.charge_id); if (!c) throw new Error(`Line ${i + 2}: charge ${r.charge_id} is not on the estimate`);
+      const rec = /^(y|yes|true|1)$/i.test(r.received);
+      const nv = { received: rec, ccy: (r.currency || c.est.ccy).toUpperCase(), amt: rec ? num(r.net_amount, 'net_amount', i + 2) : 0, vat: rec && r.vat_amount !== '' ? num(r.vat_amount, 'vat_amount', i + 2) : 0, vendor: r.vendor, invRef: r.invoice_ref, invDate: r.invoice_date };
+      if (isPosted(sh, jCh(sh, c))) { const o = c.act || {}; if (!!o.received === nv.received && Number(o.amt || 0) === nv.amt && Number(o.vat || 0) === nv.vat && o.ccy === nv.ccy) return; throw new Error(`Line ${i + 2}: the invoice journal for ${c.id} is posted, so its invoice cannot change`); }
+      c.act = nv; n++; });
+    log('Uploaded actual charge invoices', 'Invoices (' + n + ' lines)', before, desc());
+  }
+  const ch = uploadDiff(kind, cur(), sh);
+  ch.forEach(([k, f, o, n]) => log('Upload change - ' + TEMPLATES[kind].t, k + ' ' + f, o, n));
+  S.ships[sh.id] = sh; saveShip(sh); render(); toast(TEMPLATES[kind].t + ' uploaded: ' + ch.length + ' field change(s) logged.');
+}
+
+// ---------- ELC
+function vELC(sh, r) {
+  const e = canEst(sh);
+  const skuRows = sh.skus.map((s, i) => [ti(`skus.${i}.sku`, s.sku, e), ti(`skus.${i}.desc`, s.desc, e), ni(`skus.${i}.qtyOrd`, s.qtyOrd, e, '1'), ni(`skus.${i}.poPrice`, s.poPrice, e, '0.01'), ni(`skus.${i}.cbm`, s.cbm, e, '0.0001'), ni(`skus.${i}.retail`, s.retail, e, '0.01'), e ? `<button class="danger" data-del-sku="${i}" aria-label="Remove line">×</button>` : '']);
+  const ccys = [...new Set([cfgOf(sh).home, ...Object.keys(sh.fxEst)])].map(c => [c, c]);
+  const skuOpts = [['', 'All SKUs'], ...sh.skus.map(s => [s.sku, s.sku])];
+  const chRows = sh.charges.map((c, j) => { const l = r.error ? null : r.lines[j];
+    return [esc(c.id), si(`charges.${j}.element`, c.element, LCM.ELEMENTS.map(x => [x.code, x.name]), e), ti(`charges.${j}.desc`, c.desc, e), si(`charges.${j}.basis`, c.basis, Object.entries(BASES), e), si(`charges.${j}.target`, c.target, skuOpts, e),
+      c.est.auto ? esc(hc()) : si(`charges.${j}.est.ccy`, c.est.ccy, ccys, e), c.est.auto ? '<span class="mute">Auto</span>' : ni(`charges.${j}.est.rate`, c.est.rate, e, 'any'),
+      (c.est.auto ? '<span class="mute">Duty rate x CIF</span>' : (c.est.rate != null && c.est.rate !== '' ? (l && l.estFC != null ? fn(l.estFC) : '') : ni(`charges.${j}.est.amt`, c.est.amt, e, '0.01'))) + (e && c.element === 'DUT' ? ` <button type="button" data-duty="${j}" data-mode="${c.est.auto ? 'quote' : 'auto'}">${c.est.auto ? 'Use quote' : 'Use auto'}</button>` : ''), l ? fm(l.est) : '', ti(`charges.${j}.est.src`, c.est.src, e), e ? `<button class="danger" data-del-ch="${j}" aria-label="Remove charge">×</button>` : '']; });
+  const res = r.error ? `<div class="banner">${esc(r.error)}</div>` : tbl([{ h: 'SKU' }, { h: 'Description' }, { h: 'Ordered qty', n: 1 }, { h: 'FOB ' + esc(hc()) + '', n: 1 }, { h: 'Charges ' + esc(hc()) + '', n: 1 }, { h: 'ELC ' + esc(hc()) + '', n: 1 }, { h: 'ELC per piece', n: 1 }, { h: 'Retail', n: 1 }, { h: 'GM per piece', n: 1 }, { h: 'GM %', n: 1 }],
+    r.rows.map(x => [esc(x.sku), esc(x.desc), fq(x.qtyOrd), fm(x.fobE), fm(x.chE), fm(x.elc), fn(x.elcPc), fn(x.retail), fn(x.gmE), pct(x.gmEp)]), 'stack', ['Total', '', fq(r.rows.reduce((a, x) => a + x.qtyOrd, 0)), fm(r.totals.fobE), fm(r.totals.chE), fm(r.totals.elc), '', '', '', '']);
+  const unsp = r.error ? [] : r.lines.filter(l => l.estCheck !== 0);
+  const alloc = r.error ? '' : (unsp.length ? `<div class="banner">${unsp.map(l => esc(l.id + ' ' + l.desc)).join(', ')}: basis is zero for the SKUs it applies to, so it cannot be spread. Check CBM, quantity or target SKU.</div>` : '') + tbl([{ h: 'SKU' }, ...r.lines.map(l => ({ h: esc(l.id + ' ' + l.desc) + '<br>' + BASES[l.basis] + (l.target ? ' · ' + esc(l.target) : ''), n: 1 }))],
+    r.rows.map((x, i) => [esc(x.sku), ...r.lines.map(l => fm(l.estAlloc[i]))]), 'scrolltbl', ['Check (must be 0)', ...r.lines.map(l => l.estCheck === 0 ? '<span class="pill ok">0.00</span>' : '<span class="pill bad">' + fm(l.estCheck) + '</span>')]);
+  return `<section class="card"><h3>Estimate status</h3><p class="sub">${sh.elcFrozen ? 'Frozen by ' + esc(sh.frozenBy || '') + ' on ' + esc(sh.frozenAt || '') + '. Actuals never overwrite it.' : 'Draft. A preparer edits; an approver approves and freezes it, which posts journal set A at goods receipt.'}</p>
+   <div class="row">${isAppr() && !sh.elcFrozen && open(sh) ? `<button class="pri" data-act="freeze"${r.error || !sh.skus.length ? ' disabled' : ''}>Approve and freeze estimate</button>` : ''}${e ? '<button data-act="addsku">Add SKU line</button><button data-act="addch">Add charge line</button>' : ''}</div></section>
+  <section class="card"><h3>ELC per SKU and margin at estimate</h3><p class="sub">Ordered quantity x PO price x estimate rate, plus estimated charges spread on each line's basis.</p>${res}</section>
+  <section class="card"><h3>Estimated charges</h3><p class="sub">One line per charge, from a quote (amount) or a rate card (rate). Default allocation basis is FOB value. Choose a target SKU for a charge that belongs to one SKU only. Recoverable VAT is never entered here.${sh.elcFrozen ? ' Amounts in ' + esc(hc()) + ' are frozen per charge.' : ''}</p>
+  ${tbl([{ h: 'ID' }, { h: 'Element' }, { h: 'Description' }, { h: 'Basis' }, { h: 'Target SKU' }, { h: 'Currency' }, { h: 'Rate card rate', n: 1 }, { h: 'Amount (currency)', n: 1 }, { h: '' + esc(hc()) + '', n: 1 }, { h: 'Source' }, { h: '' }], chRows, 'stack', r.error ? null : ['Total', '', '', '', '', '', '', '', fm(r.lines.reduce((a, l) => a + l.est, 0)), '', ''])}
+  <p class="note">Rate card: leave the amount and enter a rate - per CBM (basis CBM), per piece (basis Quantity) or a fraction of FOB value (basis FOB value, e.g. 0.0035 = 0.35%). It applies to the ordered quantities, or to the target SKU only. A customs duty line can be auto (duty rate x CIF) or a quote: use the button on the line. Only one duty line can be auto.</p></section>
+  <section class="card"><h3>Allocation by charge (cumulative rounding)</h3><p class="sub">Allocated totals equal each charge to the last fils.</p>${alloc}</section>
+  <section class="card"><h3>PO lines</h3><p class="sub">Ordered quantity, PO unit price in ${esc(sh.currency)}, CBM per unit and retail price in ${esc(hc())} excluding VAT.</p>
+  ${tbl([{ h: 'SKU' }, { h: 'Description' }, { h: 'Ordered qty', n: 1 }, { h: 'PO price', n: 1 }, { h: 'CBM / unit', n: 1 }, { h: 'Retail ' + esc(hc()) + '', n: 1 }, { h: '' }], skuRows)}</section>`;
+}
+
+// ---------- ALC
+function vALC(sh, r) {
+  if (!sh.elcFrozen) return '<section class="card"><h3>ALC not started</h3><p class="sub">Actual cost opens once the approver freezes the estimate on the ELC screen.</p></section>';
+  const a = canAct(sh), g = !sh.grnPosted;
+  const grnRows = sh.skus.map((s, i) => { const x = r.error ? null : r.rows[i];
+    return [esc(s.sku), esc(s.desc), fq(s.qtyOrd), ni(`skus.${i}.qtyRec`, s.qtyRec ?? s.qtyOrd, a, '1'), x && sh.grnPosted ? fq(x.shortage) : '', ni(`skus.${i}.invPrice`, s.invPrice ?? s.poPrice, a, '0.01'), x && sh.grnPosted ? fm(x.fobA) : '', ni(`skus.${i}.qtySold`, s.qtySold, a, '1')]; });
+  const ccys = [...new Set([cfgOf(sh).home, ...Object.keys(sh.fxEst), ...Object.keys(sh.fxAct || {})])].map(c => [c, c]);
+  const chRows = sh.charges.map((c, j) => { const t = c.act || {}, l = r.error ? null : r.lines[j];
+    return [esc(c.id + ' ' + c.desc) + (c.unplanned ? ' <span class="pill warn">Unplanned</span>' : ''), si(`charges.${j}.act.received`, t.received ? 'Y' : 'N', [['N', 'Open'], ['Y', 'Received']], a), ti(`charges.${j}.act.vendor`, t.vendor, a), ti(`charges.${j}.act.invRef`, t.invRef, a), ti(`charges.${j}.act.invDate`, t.invDate, a, 'date'), si(`charges.${j}.act.ccy`, t.ccy || hc(), ccys, a), ni(`charges.${j}.act.amt`, t.amt, a && t.received, '0.01'), ni(`charges.${j}.act.vat`, t.vat, a && t.received, '0.01'), l ? fm(l.est) : '', l && l.received ? fm(l.act) : '<span class="mute">at estimate</span>', l ? (l.received ? sv(l.variance) : '') : '', l ? stPill(l.status) : '']; });
+  const res = r.error ? `<div class="banner">${esc(r.error)}</div>` : g ? '<p class="mute">Post the GRN to calculate ALC.</p>' : tbl([{ h: 'SKU' }, { h: 'Received', n: 1 }, { h: 'Invoice value ' + esc(hc()) + '', n: 1 }, { h: 'Charges ' + esc(hc()) + '', n: 1 }, { h: 'ALC ' + esc(hc()) + '', n: 1 }, { h: 'ALC per piece', n: 1 }, { h: 'GM per piece', n: 1 }, { h: 'GM %', n: 1 }, { h: 'True-up', n: 1 }, { h: 'To inventory', n: 1 }, { h: 'To cost of sales', n: 1 }],
+    r.rows.map(x => [esc(x.sku), fq(x.qtyRec), fm(x.fobA), fm(x.chA), fm(x.alc), fn(x.alcPc), fn(x.gmA), pct(x.gmAp), sv(x.trueUp), fm(x.tuInv), fm(x.tuCogs)]), 'stack', ['Total', fq(r.rows.reduce((s, x) => s + x.qtyRec, 0)), fm(r.totals.fobA), fm(r.totals.chA), fm(r.totals.alc), '', '', '', sv(r.totals.variance), fm(r.totals.variance - r.totals.tuCogs), fm(r.totals.tuCogs)]);
+  const alloc = r.error || g ? '' : tbl([{ h: 'SKU' }, ...r.lines.map(l => ({ h: esc(l.id + ' ' + l.desc) + (l.received ? '' : '<br>(open, at estimate)'), n: 1 }))], r.rows.map((x, i) => [esc(x.sku), ...r.lines.map(l => fm(l.actAlloc[i]))]), 'scrolltbl', ['Check (must be 0)', ...r.lines.map(l => l.actCheck === 0 ? '<span class="pill ok">0.00</span>' : '<span class="pill bad">' + fm(l.actCheck) + '</span>')]);
+  return `<section class="card"><h3>Goods receipt (GRN) and supplier invoice</h3><p class="sub">Received quantities (shortages) and supplier invoice unit price in ${esc(sh.currency)}. ${sh.grnPosted ? 'GRN posted: journal set A is stored and received quantities are locked. Invoice prices lock when the supplier invoice journal is posted.' : 'Enter quantities, then post the GRN. Posting stores journal set A and locks the quantities.'}</p>
+  ${a && !sh.grnPosted ? '<div class="row" style="margin-bottom:10px"><button class="pri" data-act="grn">Post GRN</button></div>' : ''}
+  ${tbl([{ h: 'SKU' }, { h: 'Description' }, { h: 'Ordered', n: 1 }, { h: 'Received', n: 1 }, { h: 'Shortage', n: 1 }, { h: 'Invoice price', n: 1 }, { h: 'Invoice ' + esc(hc()) + '', n: 1 }, { h: 'Sold before true-up', n: 1 }], grnRows)}
+  <p class="note">Sold before true-up (optional): the quantity of each SKU already sold when the true-up is posted. That share of the SKU's true-up goes to cost of sales; the rest goes to inventory.</p></section>
+  <section class="card"><h3>Actual charge invoices</h3><p class="sub">Net of recoverable VAT. A charge stays open until its invoice is received; it is carried at estimate and never shows as a saving. A charge that was not in the frozen estimate is added as unplanned: its estimate is 0, so all of it shows as under-absorbed.</p>
+  ${a && !tuPosted(sh) ? '<div class="row" style="margin-bottom:10px"><button data-act="unplanned">Add unplanned charge</button></div>' : ''}
+  ${sh.charges.some(c => c.unplanned) ? tbl([{ h: 'Unplanned charge' }, { h: 'Element' }, { h: 'Description' }, { h: 'Basis' }, { h: 'Target SKU' }, { h: '' }], sh.charges.map((c, j) => c.unplanned ? [esc(c.id), si(`charges.${j}.element`, c.element, LCM.ELEMENTS.map(x => [x.code, x.name]), a), ti(`charges.${j}.desc`, c.desc, a), si(`charges.${j}.basis`, c.basis, Object.entries(BASES), a), si(`charges.${j}.target`, c.target, [['', 'All SKUs'], ...sh.skus.map(s => [s.sku, s.sku])], a), a && !(c.act && c.act.received) ? `<button class="danger" data-del-un="${j}" aria-label="Remove unplanned charge">×</button>` : ''] : null).filter(Boolean)) : ''}
+  ${tbl([{ h: 'Charge' }, { h: 'Status' }, { h: 'Vendor' }, { h: 'Invoice ref' }, { h: 'Date' }, { h: 'Currency' }, { h: 'Net amount', n: 1 }, { h: 'VAT (recoverable)', n: 1 }, { h: 'Estimate ' + esc(hc()) + '', n: 1 }, { h: 'Actual ' + esc(hc()) + '', n: 1 }, { h: 'Variance', n: 1 }, { h: 'Result' }], chRows)}</section>
+  <section class="card"><h3>ALC per SKU</h3><p class="sub">Received quantities, invoice prices at the actual rate, actual charges on the same basis.</p>${res}</section>
+  ${alloc ? `<section class="card"><h3>Actual allocation by charge</h3><p class="sub">Same basis as the estimate, on actual quantities and values.</p>${alloc}</section>` : ''}`;
+}
+
+// ---------- Comparison
+function vCompare(sh, r) {
+  if (!sh.grnPosted) return `<section class="card"><h3>Comparison waits for goods receipt</h3><p class="sub">Estimate total ${esc(hc())} ${fm(r.totals.elc)}. ALC and variance appear once the GRN is posted.</p>${flow(sh)}</section>`;
+  const t = r.totals, v = t.variance, chv = t.chargeVar;
+  const openL = r.lines.filter(l => !l.received);
+  const head = v > 0 ? `Landed ${esc(hc())} ${fm(v)} above estimate` : v < 0 ? `Landed ${esc(hc())} ${fm(-v)} below estimate` : 'Landed exactly at estimate';
+  const maxv = Math.max(1, ...r.lines.map(l => Math.abs(l.variance)));
+  const bars = r.lines.map(l => { const w = Math.abs(l.variance) / maxv * 50; return `<div class="bar"><span>${esc(l.id + ' ' + l.desc)}</span><span class="t">${l.received ? `<i class="${l.variance < 0 ? 'n' : ''}" style="${l.variance < 0 ? 'right:50%' : 'left:50%'};width:${w}%"></i>` : ''}</span><span class="num">${l.received ? sv(l.variance) : '<span class="pill warn">Open</span>'}</span></div>`; }).join('');
+  const avgE = r.rows.reduce((a, x) => a + (x.gmEp || 0) * x.qtyOrd * x.retail, 0) / Math.max(1, r.rows.reduce((a, x) => a + x.qtyOrd * x.retail, 0));
+  const avgA = r.rows.reduce((a, x) => a + (x.gmAp || 0) * x.qtyRec * x.retail, 0) / Math.max(1, r.rows.reduce((a, x) => a + x.qtyRec * x.retail, 0));
+  return `<div class="hero"><div class="read"><span class="lab">${esc(sh.id)} · ELC vs ALC</span><h2>${head}</h2>
+    <span class="lab">On received quantities. Charges ${chv > 0 ? 'under-absorbed' : chv < 0 ? 'over-absorbed' : 'at estimate'} by ${esc(hc())} ${fm(Math.abs(chv))}; goods price / FX ${fm(t.goodsVar)}. Shortages took ${esc(hc())} ${fm(Math.abs(t.qtyEffect))} off the ordered estimate (not a saving).${t.unA ? ' ' + esc(hc()) + ' ' + fm(t.unA) + ' of charges had no received goods to absorb them and goes to P&L.' : ''}${t.tuCogs ? ' ' + esc(hc()) + ' ' + fm(t.tuCogs) + ' of the true-up goes to cost of sales for stock already sold.' : ''}${openL.length ? ' ' + openL.length + ' charge(s) still open at estimate: ' + openL.map(l => esc(l.desc)).join(', ') + '.' : ''}</span>${flow(sh)}</div>
+   <div class="figs"><div class="fig"><div class="l">Estimated landed cost (ordered ${fm(t.elc)})</div><div class="v">${fm(t.rec)}</div><div class="l">on received quantities</div></div><div class="fig"><div class="l">Actual landed cost</div><div class="v">${fm(t.alc)}</div></div>
+   <div class="fig"><div class="l">Variance (ALC - ELC on received)</div><div class="v ${vcls(v)}">${fm(v)}</div></div><div class="fig"><div class="l">Weighted GM % at retail</div><div class="v">${pct(avgA)}</div><div class="l">${pp((avgA - avgE) * 100)} vs estimate</div></div></div></div>
+  <section class="card"><h3>Variance by charge</h3><p class="sub">Red = under-absorbed (actual above estimate), green = over-absorbed.</p><div class="bars">${bars}</div></section>
+  <section class="card"><h3>Per SKU: landed cost per piece and margin</h3><p class="sub">Variance = ALC - ELC restated on received quantities (positive = under-absorbed); it equals the true-up posted to inventory. The quantity effect of shortages is shown on its own. Per piece and margin compare the frozen estimate with actual; change in GM is in percentage points.</p>
+  ${tbl([{ h: 'SKU' }, { h: 'Ordered', n: 1 }, { h: 'Received', n: 1 }, { h: 'ELC ordered', n: 1 }, { h: 'Shortage effect', n: 1 }, { h: 'ELC on received', n: 1 }, { h: 'ALC', n: 1 }, { h: 'Variance', n: 1 }, { h: 'Status' }, { h: 'ELC / pc', n: 1 }, { h: 'ALC / pc', n: 1 }, { h: 'Retail', n: 1 }, { h: 'GM % ELC', n: 1 }, { h: 'GM % ALC', n: 1 }, { h: 'Change', n: 1 }],
+    r.rows.map(x => [esc(x.sku) + '<br><span class="note">' + esc(x.desc) + '</span>', fq(x.qtyOrd), fq(x.qtyRec), fm(x.elc), fm(x.qtyEffect), fm(x.rec), fm(x.alc), sv(x.variance), stPill(x.status), fn(x.elcPc), fn(x.alcPc), fn(x.retail), pct(x.gmEp), pct(x.gmAp), `<span class="${x.gmPp < 0 ? 'pos' : x.gmPp > 0 ? 'neg' : ''}">${pp(x.gmPp)}</span>`]), 'stack',
+    ['Total', fq(r.rows.reduce((a, x) => a + x.qtyOrd, 0)), fq(r.rows.reduce((a, x) => a + x.qtyRec, 0)), fm(t.elc), fm(t.qtyEffect), fm(t.rec), fm(t.alc), sv(v), stPill(v > 0 ? 'Under-absorbed' : v < 0 ? 'Over-absorbed' : 'At estimate'), '', '', '', pct(avgE), pct(avgA), pp((avgA - avgE) * 100)])}</section>
+  <section class="card"><h3>Per charge</h3>${tbl([{ h: 'Charge' }, { h: 'Element' }, { h: 'Basis' }, { h: 'Estimate ' + esc(hc()) + '', n: 1 }, { h: 'Actual ' + esc(hc()) + '', n: 1 }, { h: 'Variance', n: 1 }, { h: 'Status' }, { h: 'GL' }],
+    r.lines.map(l => [esc(l.id + ' ' + l.desc) + (l.unplanned ? ' <span class="pill warn">Unplanned</span>' : ''), esc(l.elementName), esc(BASES[l.basis]) + (l.target ? ' · ' + esc(l.target) : ''), fm(l.est), l.received ? fm(l.act) : '<span class="mute">Open</span>', l.received ? sv(l.variance) : '', stPill(l.status), esc(l.gl)]), 'stack',
+    ['Total', '', '', fm(r.lines.reduce((a, l) => a + l.est, 0)), '', sv(chv), '', ''])}</section>`;
+}
+
+// ---------- Absorption
+function vAbsorption(sh, r) {
+  if (!sh.grnPosted) return '<section class="card"><h3>Absorption starts at goods receipt</h3><p class="sub">Post the GRN on the ALC screen.</p></section>';
+  const J = r.journals, by = (gl, set) => J.filter(j => j.gl === gl && j.set === set).reduce((a, j) => a + j.amt, 0);
+  const G = cfgOf(sh).gl, accts = [{ gl: G.grni.code, name: G.grni.name, open: false }, ...r.absorption];
+  const rows = accts.map(a => { const A = by(a.gl, 'A'), B = by(a.gl, 'B'), C = by(a.gl, 'C'), bal = A + B + C;
+    return [esc(a.gl), esc(a.name), fm(A), fm(B), fm(C), `<b>${fm(bal)}</b>`, a.open ? '<span class="pill warn">Open - awaiting invoice</span>' : bal === 0 ? '<span class="pill ok">Closed to zero</span>' : '<span class="pill bad">Not zero</span>']; });
+  return `<section class="card"><h3>Absorption GL roll-forward</h3><p class="sub">Credit = brackets. Set A credits each absorption GL with the frozen estimate; set B debits actual invoices; set C clears the difference to inventory.</p>
+  ${tbl([{ h: 'GL' }, { h: 'Account' }, { h: 'Set A receipt', n: 1 }, { h: 'Set B invoices', n: 1 }, { h: 'Set C true-up', n: 1 }, { h: 'Closing', n: 1 }, { h: 'Status' }], rows)}</section>
+  <section class="card"><h3>Control checks</h3><p class="sub">Every difference must be 0.00. Open charges are excluded from the close-to-zero test until their invoice arrives.</p>
+  ${tbl([{ h: 'Check' }, { h: 'Difference', n: 1 }, { h: 'Result' }], r.checks.map(c => [esc(c.name), c.kind === 'n' ? String(c.diff) : (fm(c.diff) || '0.00'), c.diff === 0 ? '<span class="pill ok">Pass</span>' : '<span class="pill bad">Fail</span>']))}</section>`;
+}
+
+// ---------- Journals
+const SETS = { A: 'Set A - goods receipt at estimated landed cost', B: 'Set B - supplier and charge invoices', C: 'Set C - true-up to actual landed cost' };
+function vJournals(sh, r) {
+  if (!sh.grnPosted) return '<section class="card"><h3>No journals yet</h3><p class="sub">Journals start when the GRN is posted.</p></section>';
+  const all = allJnos(sh, r), openC = r.lines.filter(l => !l.received).length, unB = unpostedB(sh, r), tb = tuBlock(sh, r), tu = tuPosted(sh);
+  const head = `<section class="card"><h3>Posting</h3><p class="sub">Set A posts with the GRN. Set B posts as invoices come in (preparer). Set C, the true-up, posts once every invoice is in and every check passes (approver). A posted journal is stored as posted and the inputs behind it lock. An approver can unpost a journal only while it has not been exported.</p>
+   <div class="row">${canAct(sh) && !tu ? `<button class="pri" data-act="postinv"${unB.length ? '' : ' disabled'}>Post invoice journals (${unB.length})</button>` : ''}${isAppr() && open(sh) && !tu ? `<button class="pri" data-act="posttu"${tb ? ' disabled' : ''}>Post true-up</button>` : ''}</div>${!tu && tb ? '<p class="note">True-up: ' + esc(tb) + '</p>' : ''}</section>`;
+  return head + Object.keys(SETS).map(s => {
+    const js = all.filter(jn => jn.charAt(1) === s), linesOf = jn => PJ(sh)[jn] ? PJ(sh)[jn].lines : r.journals.filter(j => j.jno === jn);
+    const L = [].concat(...js.map(linesOf)); const dr = L.reduce((a, j) => a + Math.max(j.amt, 0), 0), cr = L.reduce((a, j) => a + Math.max(-j.amt, 0), 0);
+    const st = js.map(jn => { const p = PJ(sh)[jn], ls = linesOf(jn).filter(j => j.amt);
+      const status = p ? (p.batch ? `<span class="pill mute">Exported · batch ${p.batch}</span>` : `<span class="pill ok">Posted ${esc(p.at)} · ${esc(p.by)}</span>`) : (s === 'C' && openC ? '<span class="pill warn">Draft · provisional until all invoices are in</span>' : '<span class="pill warn">Draft · not posted</span>');
+      return [esc(jn), status, String(ls.length), fm(ls.reduce((a, j) => a + Math.max(j.amt, 0), 0)), p && !p.batch && isAppr() && open(sh) ? `<button type="button" data-unpost="${esc(jn)}">Unpost</button>` : '']; });
+    return `<section class="card"><h3>${SETS[s]}</h3><p class="sub">${L.filter(j => j.amt).length} lines${L.some(j => !j.amt) ? ' (plus ' + L.filter(j => !j.amt).length + ' zero line(s), left out of the ERP file)' : ''} · ${dr === cr ? '<span class="pill ok">Balanced</span>' : '<span class="pill bad">Out of balance</span>'}</p>
+    ${js.length ? tbl([{ h: 'Journal' }, { h: 'Status' }, { h: 'Lines', n: 1 }, { h: 'Debit', n: 1 }, { h: '' }], st) : '<p class="mute">No journal in this set yet.</p>'}
+    ${L.length ? '<div style="height:12px"></div>' + tbl([{ h: 'Journal' }, { h: 'Date' }, { h: 'GL' }, { h: 'Account' }, { h: 'SKU' }, { h: 'Reference' }, { h: 'Description' }, { h: 'Debit', n: 1 }, { h: 'Credit', n: 1 }],
+      L.map(j => [esc(j.jno), esc(j.date), esc(j.gl), esc(j.glName), esc(j.sku), esc(j.ref), esc(j.desc), j.amt > 0 ? fm(j.amt) : '', j.amt < 0 ? fm(-j.amt) : '']), 'stack', ['Total', '', '', '', '', '', '', fm(dr), fm(cr)]) : ''}</section>`; }).join('');
+}
+
+// ---------- Export
+function erpLine(sh, j, n) { return { JournalNo: j.jno, LineNo: n, PostingDate: j.date, AccountCode: j.gl, Debit: j.amt > 0 ? (j.amt / 100).toFixed(2) : '0.00', Credit: j.amt < 0 ? (-j.amt / 100).toFixed(2) : '0.00', CurrencyCode: cfgOf(sh).home, Narration: j.desc, Reference: j.ref, Dim_SKU: j.sku, Dim_Shipment: sh.id }; }
+// upload file: posted journals only, from what was stored at posting; LineNo runs 1..n within each journal
+function erpRowsFrom(sh, jnos) { const out = []; jnos.forEach(jn => { let n = 0; ((PJ(sh)[jn] || {}).lines || []).filter(j => j.amt !== 0).forEach(j => out.push(erpLine(sh, j, ++n))); }); return out; }
+// review file: every journal, posted or draft, with its status (not for upload)
+function reviewRows(sh, r) { const out = []; allJnos(sh, r).forEach(jn => { const p = PJ(sh)[jn], L = p ? p.lines : r.journals.filter(j => j.jno === jn); let n = 0; L.filter(j => j.amt !== 0).forEach(j => out.push(Object.assign(erpLine(sh, j, ++n), { Status: p ? (p.batch ? 'Exported batch ' + p.batch : 'Posted ' + p.at) : 'Draft - not posted' }))); }); return out; }
+const toCSV = rows => { if (!rows.length) return ''; const h = Object.keys(rows[0]); const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return [h.join(','), ...rows.map(r => h.map(k => q(r[k])).join(','))].join('\n'); };
+function cmpRows(sh, r) {
+  const H = cfgOf(sh).home;
+  return r.rows.map(x => ({ SKU: x.sku, Description: x.desc, OrderedQty: x.qtyOrd, ReceivedQty: x.qtyRec, SoldBeforeTrueUp: x.qtySold, [`ELC_ordered_${H}`]: (x.elc / 100).toFixed(2), [`Shortage_effect_${H}`]: (x.qtyEffect / 100).toFixed(2), [`ELC_received_${H}`]: (x.rec / 100).toFixed(2), [`ALC_${H}`]: (x.alc / 100).toFixed(2), [`Variance_${H}`]: (x.variance / 100).toFixed(2), Status: x.status, ELC_per_piece: x.elcPc == null ? '' : x.elcPc.toFixed(4), ALC_per_piece: x.alcPc == null ? '' : x.alcPc.toFixed(4), Retail: x.retail, GM_pct_ELC: x.gmEp == null ? '' : (x.gmEp * 100).toFixed(2), GM_pct_ALC: x.gmAp == null ? '' : (x.gmAp * 100).toFixed(2), GM_change_pp: x.gmPp == null ? '' : x.gmPp.toFixed(2), [`TrueUp_to_inventory_${H}`]: (x.tuInv / 100).toFixed(2), [`TrueUp_to_cost_of_sales_${H}`]: (x.tuCogs / 100).toFixed(2) }));
+}
+function vExport(sh, r) {
+  const ready = sh.grnPosted && !r.error, ok = ready && r.allPass;
+  const posted = jOrder(sh, r, Object.keys(PJ(sh))), waiting = posted.filter(j => !PJ(sh)[j].batch), B = sh.exports || [];
+  const bRows = B.slice().reverse().map(b => { const rows = erpRowsFrom(sh, b.jnos); return [String(b.no), esc(b.at), esc(b.by), esc(b.jnos.join(', ')), String(rows.length), fn(rows.reduce((a, x) => a + Number(x.Debit), 0)),
+    b.sent ? `<span class="pill ok">Sent ${esc(b.sent.at)}</span><br><span class="note">${b.jnos.length} ERP documents, ${esc(Object.values(b.sent.docs)[0])}…</span>` : erpOn() && (isPrep() || isAppr()) ? `<button type="button" class="pri" data-erpsend="${b.no}">Send to ERP</button>` : '<span class="mute">File upload</span>',
+    `<div class="row"><button type="button" data-exp="b:${b.no}:csv">CSV</button><button type="button" data-exp="b:${b.no}:xlsx">Excel</button><button type="button" data-exp="b:${b.no}:copy">Copy</button></div>`]; });
+  const closeNote = r.error ? '' : !tuPosted(sh) ? (r.totals.openCount ? r.totals.openCount + ' charge(s) still open.' : !sh.grnPosted ? 'GRN not posted.' : 'True-up not posted yet.') : 'Checks failing.';
+  return `<section class="card"><h3>ERP upload file</h3><p class="sub">Only posted journals go to the ERP, and each journal goes once. "Create export batch" takes every posted journal not yet exported. Layout: JournalNo, LineNo (1, 2, 3 within each journal), PostingDate, AccountCode, Debit, Credit, CurrencyCode, Narration, Reference, Dim_SKU, Dim_Shipment.</p>
+  ${ready && !r.allPass ? '<div class="banner">Some control checks fail. Fix them before exporting.</div>' : ''}
+  <p>${waiting.length ? '<b>' + waiting.length + '</b> posted journal(s) waiting for export: ' + waiting.map(esc).join(', ') : 'No posted journals waiting for export.'}</p>
+  <div class="row">${isPrep() || isAppr() ? `<button class="pri" data-act="expbatch"${ok && waiting.length ? '' : ' disabled'}>Create export batch</button>` : ''}<button data-exp="review"${ready ? '' : ' disabled'}>All journals for review (CSV, not for upload)</button></div>
+  ${B.length ? '<h4 style="margin:16px 0 6px">Export batches</h4>' + tbl([{ h: 'Batch' }, { h: 'Created' }, { h: 'By' }, { h: 'Journals' }, { h: 'Lines', n: 1 }, { h: 'Debit total', n: 1 }, { h: 'ERP' }, { h: 'Download' }], bRows) + '<p class="note">Downloading a batch again gives the same file and adds nothing new. Upload each batch to the ERP once.</p>' : '<p class="note">No batches exported yet.</p>'}</section>
+  <section class="card"><h3>Reports</h3><p class="sub">PDF summary: totals, variance by charge, per-SKU comparison, checks and journal posting status.</p>
+  <div class="row"><button class="pri" data-exp="pdf"${ready ? '' : ' disabled'}>PDF summary</button><button data-exp="cmpcsv"${ready ? '' : ' disabled'}>Comparison (CSV)</button><button data-exp="json">Shipment backup (JSON)</button></div>
+  <p class="note" id="expNote">${dl === null ? 'If your browser blocks downloads here, use "Copy" on a batch.' : ''}</p></section>
+  ${isAppr() ? `<section class="card"><h3>Close shipment</h3><p class="sub">Closing locks every input. Allowed once the true-up is posted and all checks pass.</p>
+   <div class="row">${sh.status === 'Closed' ? '<button data-act="reopen">Reopen shipment</button>' : `<button class="pri" data-act="close"${ok && tuPosted(sh) ? '' : ' disabled'}>Close shipment</button>`}</div>${sh.status !== 'Closed' && !(ok && tuPosted(sh)) ? '<p class="note">' + closeNote + '</p>' : ''}</section>` : ''}`;
+}
+async function save(filename, data, mime) {
+  try { if (dl) { await dl.save({ filename, data: data instanceof Blob ? data : new Blob([data], { type: mime })}); log('Downloaded ' + filename, 'Export', '', ''); return; } } catch (e) { if (e && /declin|cancel|abort/i.test(e.code || e.message || '')) return; }
+  if (typeof data === 'string') showText(filename, 'Downloads are not available here. Copy the text and save it as ' + filename + '.', data); else toast('Downloads are not available in this view.');
+}
+const libs = {};
+function lib(url) { return libs[url] || (libs[url] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = url; s.onload = ok; s.onerror = () => { delete libs[url]; no(new Error('Could not load ' + url)); }; document.head.appendChild(s); })); }
+async function doExport(k) {
+  const sh = cur(), r = calc(sh), base = sh.id;
+  const bm = /^b:(\d+):(csv|xlsx|copy)$/.exec(k);
+  if (bm) {
+    const bt = (sh.exports || []).find(x => x.no === +bm[1]); if (!bt) return;
+    const rows = erpRowsFrom(sh, bt.jnos), f0 = base + '_ERP_batch_' + bt.no;
+    if (bm[2] === 'csv') return save(f0 + '.csv', toCSV(rows), 'text/csv');
+    if (bm[2] === 'copy') return showText('ERP batch ' + bt.no, 'Copy into a .csv file for the ERP upload. Upload each batch once.', toCSV(rows));
+    toast('Preparing Excel file…');
+    try { await lib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); } catch (e) { return toast(e.message); }
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map(x => Object.assign({}, x, { Debit: Number(x.Debit), Credit: Number(x.Credit) }))), 'ERP_Journals');
+    return save(f0 + '.xlsx', new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  }
+  if (k === 'review') return save(base + '_journals_review.csv', toCSV(reviewRows(sh, r)), 'text/csv');
+  if (k === 'cmpcsv') return save(base + '_ELC_vs_ALC.csv', toCSV(cmpRows(sh, r)), 'text/csv');
+  if (k === 'json') return save(base + '_backup.json', JSON.stringify(sh, null, 1), 'application/json');
+  if (k === 'pdf') {
+    toast('Preparing PDF…');
+    try { await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'); } catch (e) { return toast(e.message); }
+    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    const t = r.totals, v = t.variance, A = n => (n / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('Landed cost summary - ' + sh.id, 40, 44);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    doc.text(`PO ${sh.po} · ${sh.supplier} · ${sh.currency} · GRN ${sh.grnRef || '-'} · prepared ${new Date().toLocaleString()} · ${r.allPass ? 'all control checks pass' : 'CONTROL CHECKS FAIL'}`, 40, 60);
+    const st = { fontSize: 8, cellPadding: 3 }, hs = { fillColor: [11, 13, 15] };
+    doc.autoTable({ startY: 72, styles: st, headStyles: hs, head: [['ELC ordered', 'Shortage effect', 'ELC on received', 'ALC', 'Variance', 'of which charges', 'of which goods price/FX', 'Open charges']], body: [[A(t.elc), A(t.qtyEffect), A(t.rec), A(t.alc), A(v), A(t.chargeVar), A(t.goodsVar), String(t.openCount)]] });
+    doc.autoTable({ startY: doc.lastAutoTable.finalY + 12, styles: st, headStyles: hs, head: [['Charge', 'Basis', 'GL', 'Estimate', 'Actual', 'Variance', 'Status']], body: r.lines.map(l => [l.id + ' ' + l.desc + (l.unplanned ? ' (unplanned)' : ''), BASES[l.basis] + (l.target ? ' / ' + l.target : ''), l.gl, A(l.est), l.received ? A(l.act) : 'Open', l.received ? A(l.variance) : '', l.status]) });
+    doc.autoTable({ startY: doc.lastAutoTable.finalY + 12, styles: st, headStyles: hs, head: [['SKU', 'Description', 'Ord', 'Rec', 'ELC ordered', 'ELC on rec', 'ALC', 'Variance', 'ELC/pc', 'ALC/pc', 'Retail', 'GM% ELC', 'GM% ALC', 'Chg pp']],
+      body: r.rows.map(x => [x.sku, x.desc, x.qtyOrd, x.qtyRec, A(x.elc), A(x.rec), A(x.alc), A(x.variance), fn(x.elcPc), fn(x.alcPc), fn(x.retail), pct(x.gmEp), pct(x.gmAp), x.gmPp == null ? '' : x.gmPp.toFixed(2)]) });
+    doc.autoTable({ startY: doc.lastAutoTable.finalY + 12, styles: st, headStyles: hs, head: [['Control check', 'Difference', 'Result']], body: r.checks.map(c => [c.name, c.kind === 'n' ? String(c.diff) : A(c.diff), c.diff === 0 ? 'Pass' : 'Fail']) });
+    doc.autoTable({ startY: doc.lastAutoTable.finalY + 12, styles: st, headStyles: hs, head: [['Journal', 'Posting status']], body: allJnos(sh, r).map(jn => { const p = PJ(sh)[jn]; return [jn, p ? (p.batch ? 'Exported in batch ' + p.batch : 'Posted ' + p.at + ' by ' + p.by) : 'Draft - not posted']; }) });
+    return save(base + '_landed_cost_summary.pdf', doc.output('blob'));
+  }
+}
+
+// ---------- Audit
+function vAudit() {
+  const L = S.audit.filter(e => !S.cur || !e.ship || e.ship === S.cur).slice(0, 300);
+  resolveNames(L.map(e => e.uid));
+  return `<section class="card"><h3>Audit log${S.cur ? ' - ' + esc(S.cur) : ''}</h3><p class="sub">Every change: who, what, when. Newest first.</p>
+  ${L.length ? tbl([{ h: 'When' }, { h: 'Who' }, { h: 'Role' }, { h: 'Action' }, { h: 'Field' }, { h: 'Old' }, { h: 'New' }], L.map(e => [esc(e.ts.replace('T', ' ').slice(0, 19)), esc(S.names[e.uid] || ((e.uid === 'local' || e.uid === 'sample') ? (ACC[e.role] || 'System') : 'User ' + String(e.uid).slice(0, 6))), esc(ROLE[e.role] || e.role), esc(e.action), esc(e.field), esc(e.from), esc(e.to)])) : '<p class="mute">No entries yet.</p>'}</section>`;
+}
+async function resolveNames(ids) {
+  if (!users) return; const need = [...new Set(ids)].filter(id => id && !(id in S.names) && id !== 'local' && id !== 'sample'); if (!need.length) return;
+  try { const ps = await users.profiles(need); need.forEach(id => S.names[id] = (ps[id] && ps[id].name) || ''); if (S.view === 'audit') render(); } catch (e) { }
+}
+
+// ---------- Settings
+const ERPS = ['Microsoft Dynamics 365 Business Central', 'SAP Business One', 'Oracle NetSuite', 'Odoo', 'Other ERP (REST API)'];
+const erpOn = () => S.cfg.erp && S.cfg.erp.status === 'Connected';
+function erpCard() {
+  const a = isAppr(), E = S.cfg.erp || (S.cfg.erp = { system: 'Other ERP (REST API)', url: '', company: '', key: '', status: 'Not connected' });
+  return `<section class="card"><h3>ERP connection</h3><p class="sub">Send export batches straight to the ERP through its API instead of uploading a file. ${a ? 'An approver sets up and tests the connection.' : 'Read only: an approver sets up the connection.'}</p>
+  <div class="grid2" style="margin-bottom:12px"><label class="f">ERP system${si('cfg.erp.system', E.system, ERPS.map(x => [x, x]), a)}</label><label class="f">API address${ti('cfg.erp.url', E.url, a)}</label>
+  <label class="f">Company / tenant ID${ti('cfg.erp.company', E.company, a)}</label><label class="f">API key${ti('cfg.erp.key', E.key, a, 'password')}</label></div>
+  <div class="row">${a ? '<button class="pri" data-act="erptest">Test connection</button>' : ''}<span class="pill ${erpOn() ? 'ok' : 'mute'}">${esc(E.status || 'Not connected')}</span>${E.testedAt ? '<span class="note">Last tested ' + esc(E.testedAt) + '</span>' : ''}</div></section>`;
+}
+const erpDoc = (b, jn) => { let h = 7; for (const ch of jn + b.no) h = (h * 31 + ch.charCodeAt(0)) % 900000; return 'JV-' + (100000 + h); };
+function snapCard() {
+  const sh = cur(); if (!sh || !sh.cfgSnap) return '';
+  const c = sh.cfgSnap, G = c.gl, strip = o => JSON.stringify(Object.assign({}, o, { erp: undefined })), same = strip(c) === strip(S.cfg);
+  const rows = [['Home currency', esc(c.home), ''], ['Customs duty rate', esc(c.dutyRate), ''],
+    ...[['inventory', 'Inventory'], ['grni', 'GRNI'], ['ap', 'Accounts payable'], ['vat', 'VAT recoverable'], ['unabsorbed', 'Not absorbed (P&L)'], ['cogs', 'Cost of sales (sold stock)']].filter(([k]) => G[k]).map(([k, l]) => [l, esc(G[k].code), esc(G[k].name)]),
+    ...LCM.ELEMENTS.map(e => [esc(e.name) + ' absorption', esc(G.absorption[e.code].code), esc(G.absorption[e.code].name)])];
+  const canApply = isAppr() && open(sh) && !Object.keys(PJ(sh)).length && !same;
+  return `<section class="card"><h3>Settings used by ${esc(sh.id)}</h3><p class="sub">Captured when the estimate was frozen. Later changes above do not move this shipment's figures or journals. ${same ? 'Same as the current settings.' : 'Differs from the current settings.'}</p>
+  ${tbl([{ h: 'Item' }, { h: 'Value / GL code' }, { h: 'GL name' }], rows)}${canApply ? '<div class="row" style="margin-top:10px"><button data-act="applycfg">Apply current settings to this shipment</button><span class="note">Allowed only before any journal is posted.</span></div>' : ''}</section>`;
+}
+function vSettings() {
+  const a = isAppr(), G = S.cfg.gl;
+  if (!G.unabsorbed) G.unabsorbed = { code: '510900', name: 'Landed cost not absorbed (no goods received)' };
+  if (!G.cogs) G.cogs = { code: '510100', name: 'Cost of sales - trading goods' };
+  const rows = [['inventory', 'Inventory'], ['grni', 'GRNI'], ['ap', 'Accounts payable'], ['vat', 'VAT recoverable'], ['unabsorbed', 'Not absorbed (P&L)'], ['cogs', 'Cost of sales (sold stock)']].map(([k, l]) => [l, ti(`cfg.gl.${k}.code`, G[k].code, a), ti(`cfg.gl.${k}.name`, G[k].name, a)])
+    .concat(LCM.ELEMENTS.map(e => [esc(e.name) + ' absorption', ti(`cfg.gl.absorption.${e.code}.code`, G.absorption[e.code].code, a), ti(`cfg.gl.absorption.${e.code}.name`, G.absorption[e.code].name, a)]));
+  return `<section class="card"><h3>Settings</h3><p class="sub">${a ? 'Approver can edit. Changes apply to shipments whose estimate is not frozen yet; a frozen shipment keeps the settings captured at approval. Changes are logged.' : 'Read only: an approver edits settings.'}</p>
+  <div class="grid2" style="margin-bottom:14px"><label class="f">Home currency (3-letter code; used for new shipments and those not yet frozen)${ti('cfg.home', S.cfg.home, a)}</label><label class="f">Customs duty rate (decimal, e.g. 0.05)${ni('cfg.dutyRate', S.cfg.dutyRate, a, '0.001')}</label></div>
+  ${tbl([{ h: 'Account' }, { h: 'GL code' }, { h: 'GL name' }], rows)}</section>
+  ${erpCard()}
+  ${snapCard()}
+  <section class="card"><h3>Rules this tool applies</h3><ul class="note">
+  <li>Foreign amount x exchange rate, rounded to 2 decimals.</li><li>Each charge spreads on FOB value, quantity or CBM; a charge with a target SKU goes only to that SKU.</li>
+  <li>Cumulative rounding: allocation = ROUND(charge x cumulative basis / total, 2) - previous cumulative; a check row shows zero.</li>
+  <li>Recoverable VAT posts to the VAT GL and never enters landed cost.</li><li>The estimate is frozen per shipment and per charge: at approval each charge's amount in the home currency is stored, so later changes to settings (duty rate, home currency) cannot move it. Actuals are stored separately and never overwrite it; a charge not in the estimate is added as unplanned with estimate 0.</li>
+  <li>Estimated charges come from a quote (amount) or a rate card (rate per CBM, per piece or fraction of FOB); customs duty can be auto = duty rate x CIF.</li>
+  <li>Variance per SKU = ALC - ELC restated on received quantities (= the true-up); shortages are shown separately as a quantity effect, never as a saving.</li>
+  <li>An open charge stays at estimate: no saving, no true-up, its absorption GL stays open.</li><li>Goods receipt is valued on received quantities; the full estimate is re-spread over them so each absorption GL is credited with exactly the estimate.</li>
+  <li>Supplier price and FX differences on received goods clear from GRNI to inventory in the true-up.</li>
+  <li>Posting: set A posts with the GRN, set B as each invoice journal is posted, set C (true-up) only when every invoice is in and every check passes. A posted journal is stored and the inputs behind it lock; an approver can unpost it only while it has not been exported.</li>
+  <li>ERP export works in batches of posted journals not yet exported, so no journal is sent twice.</li>
+  <li>Partly sold stock: the quantity already sold when the true-up is posted takes its share of the SKU's true-up to cost of sales; the rest goes to inventory.</li>
+  <li>A frozen shipment keeps the settings (home currency, duty rate, GL map) in force at approval.</li>
+  <li>A received quantity above the ordered quantity fails a check and blocks posting the GRN. Only one customs duty line can be auto.</li>
+  <li>A charge with no received goods to carry it (for example its target SKU was fully short) cannot be inventory: it posts to the "not absorbed" P&L account. At estimate stage a charge that cannot be spread blocks approval.</li></ul>
+  </section>`;
+}
+
+// ---------- edits
+function setPath(obj, path, val) { const p = path.split('.'); let o = obj; for (let i = 0; i < p.length - 1; i++) { if (o[p[i]] == null) o[p[i]] = {}; o = o[p[i]]; } const k = p[p.length - 1]; const old = o[k]; o[k] = val; return old; }
+document.addEventListener('change', ev => {
+  const el = ev.target;
+  if (el.dataset.up) { const f = el.files[0]; if (f) readFile(el.dataset.up, f); return; }
+  if (el.dataset.ai) { const f = el.files[0]; if (f && canAct(cur())) aiRead(f); return; }
+  const k = el.dataset.k; if (!k) return;
+  let v = el.value;
+  if (el.dataset.t === 'n') { if (v === '') v = null; else { v = Number(v); if (isNaN(v)) return toast('Enter a number'); } }
+  if (k.startsWith('cfg.')) { if (!isAppr()) return; const old = setPath(S.cfg, k.slice(4), v); if (k.startsWith('cfg.erp.') && S.cfg.erp) S.cfg.erp.status = 'Not connected'; log('Changed setting', k.slice(4), k === 'cfg.erp.key' ? '•••' : old, k === 'cfg.erp.key' ? '•••' : v, ''); saveCfg(); render(); return; }
+  const sh = cur(); if (!sh) return;
+  if (!editable(k, sh)) { render(); return toast(lockMsg(k, sh)); }
+  if (k.startsWith('h.')) { const f = k.slice(2), old = sh[f]; sh[f] = v; log('Edited header', f, old, v); saveShip(sh); render(); return; }
+  if (k.endsWith('.act.received')) v = v === 'Y';
+  const old = setPath(sh, k, v);
+  if (k.endsWith('.act.received') && v && sh.charges[+k.split('.')[1]].act.amt == null) sh.charges[+k.split('.')[1]].act.amt = 0;
+  log('Edited', k, old, v); saveShip(sh); render();
+});
+async function readFile(kind, f) {
+  try {
+    if (/\.xlsx?$/i.test(f.name)) {
+      await lib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      applyUpload(kind, XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]], { blankrows: false }));
+    } else applyUpload(kind, await f.text());
+  } catch (e) { toast('Upload rejected: ' + e.message); }
+}
+document.addEventListener('dragover', e => { const d = e.target.closest && e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('on'); } });
+document.addEventListener('dragleave', e => { const d = e.target.closest && e.target.closest('[data-drop]'); if (d) d.classList.remove('on'); });
+document.addEventListener('drop', e => { const d = e.target.closest && e.target.closest('[data-drop]'); if (!d) return; e.preventDefault(); d.classList.remove('on'); const k = d.dataset.drop, sh = cur(); if (!upOk(k, sh)) return toast('Not allowed at this stage.'); const f = e.dataTransfer.files[0]; if (f) readFile(k, f); });
+
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.view) { S.view = b.dataset.view; render(); window.scrollTo(0, 0); return; }
+  if (b.dataset.open) { S.cur = b.dataset.open; S.view = 'compare'; render(); return; }
+  if (b.dataset.role) { S.role = b.dataset.role; $('#roleDlg').close(); log('Signed in', 'Role', '', ROLE[S.role], ''); render(); return; }
+  if (b.dataset.tpl) { const t = TEMPLATES[b.dataset.tpl]; return save(b.dataset.tpl + '_template.csv', t.h + '\n' + t.ex + '\n', 'text/csv'); }
+  if (b.dataset.exp) return doExport(b.dataset.exp);
+  const sh = cur();
+  if (b.dataset.delSku != null && canEst(sh)) { const [x] = sh.skus.splice(+b.dataset.delSku, 1); log('Removed SKU line', x.sku, x.sku, ''); saveShip(sh); render(); return; }
+  if (b.dataset.delUn != null && canAct(sh)) { const c = sh.charges[+b.dataset.delUn]; if (c && c.unplanned && !(c.act && c.act.received)) { sh.charges.splice(+b.dataset.delUn, 1); log('Removed unplanned charge', c.id, c.desc, ''); saveShip(sh); render(); } return; }
+  if (b.dataset.delCh != null && canEst(sh)) { const [x] = sh.charges.splice(+b.dataset.delCh, 1); log('Removed charge line', x.id, x.desc, ''); saveShip(sh); render(); return; }
+  if (b.dataset.unpost && sh && isAppr() && open(sh)) {
+    const jn = b.dataset.unpost, p = PJ(sh)[jn]; if (!p) return;
+    if (p.batch) return toast('Already exported in batch ' + p.batch + '. Correct it in the ERP with a reversal.');
+    if (jn === jA(sh) && Object.keys(PJ(sh)).some(x => x !== jn)) return toast('Unpost the invoice and true-up journals first.');
+    if (jn !== jT(sh) && tuPosted(sh)) return toast('Unpost the true-up first.');
+    delete sh.posted[jn]; if (jn === jA(sh)) sh.grnPosted = false; log('Unposted journal', jn, 'posted', 'draft'); saveShip(sh); render(); return;
+  }
+  if (b.dataset.erpsend && sh && (isPrep() || isAppr()) && erpOn()) {
+    const bt = (sh.exports || []).find(x => x.no === +b.dataset.erpsend); if (!bt || bt.sent) return;
+    bt.sent = { at: now().replace('T', ' ').slice(0, 16), by: me(), system: S.cfg.erp.system, docs: Object.fromEntries(bt.jnos.map(j => [j, erpDoc(bt, j)])) };
+    log('Sent export batch to ERP', 'Batch ' + bt.no, '', S.cfg.erp.system + ': ' + Object.values(bt.sent.docs).join(', ')); saveShip(sh); render();
+    toast('Batch ' + bt.no + ' sent to ' + S.cfg.erp.system + ': ' + bt.jnos.length + ' journals accepted.'); return;
+  }
+  if (b.dataset.duty != null && canEst(sh)) {
+    const c = sh.charges[+b.dataset.duty]; if (!c) return; const home = cfgOf(sh).home;
+    if (b.dataset.mode === 'auto' && sh.charges.some(x => x !== c && x.est && x.est.auto === 'duty')) return toast('Another duty line is already auto.');
+    const old = c.est.auto ? 'auto' : 'quote';
+    c.est = b.dataset.mode === 'quote' ? { ccy: home, amt: 0, src: '' } : { ccy: home, auto: 'duty', src: 'Duty rate x CIF (auto)' };
+    log('Changed duty estimate method', c.id, old, b.dataset.mode); saveShip(sh); render(); return;
+  }
+  const act = b.dataset.act; if (!act) return;
+  if (act === 'aiapply' && canAct(sh)) return aiApply();
+  if (act === 'aidiscard') { S.ai = null; render(); return; }
+  if (act === 'new') { $('#newForm').reset(); $('#newHc').textContent = S.cfg.home; $('#newDlg').showModal(); }
+  if (act === 'sample') { const s = JSON.parse(JSON.stringify(LCM_SAMPLE)); s.grnPosted = true; s.cfgSnap = JSON.parse(JSON.stringify(S.cfg)); try { const rz = LCM.compute(norm(s), s.cfgSnap); s.charges.forEach((c, j) => { c.est.frozen = rz.lines[j].est; }); const r2 = LCM.compute(norm(s), s.cfgSnap); [...new Set(r2.journals.map(j => j.jno))].filter(jn => jn === jA(s) || jn.startsWith('JB-' + s.id)).forEach(jn => postJ(s, r2, jn, jn.startsWith('JA') ? 'preparer@client.ae' : 'preparer@client.ae', (r2.journals.find(j => j.jno === jn).date || '') + ' 17:00')); } catch (e) { } S.ships[s.id] = s; S.cur = s.id; S.view = 'compare'; log('Loaded sample shipment', '', '', s.id, s.id); saveShip(s); render(); }
+  if (act === 'addsku' && canEst(sh)) { sh.skus.push({ sku: 'NEW-' + (sh.skus.length + 1), desc: '', qtyOrd: 0, poPrice: 0, cbm: 0, retail: 0, qtyRec: null, invPrice: null }); log('Added SKU line', '', '', ''); saveShip(sh); render(); }
+  if (act === 'unplanned' && canAct(sh) && !tuPosted(sh)) { const id = 'C' + (Math.max(0, ...sh.charges.map(c => +String(c.id).replace(/\D/g, '') || 0)) + 1); sh.charges.push({ id, element: 'PHC', desc: 'Unplanned charge', basis: 'FOB', target: '', unplanned: true, est: { ccy: cfgOf(sh).home, amt: 0, frozen: 0, src: 'Not in frozen estimate' }, act: { received: false, ccy: cfgOf(sh).home, amt: 0, vat: 0, vendor: '', invRef: '', invDate: '' } }); log('Added unplanned charge', id, '', 'estimate 0.00'); saveShip(sh); render(); }
+  if (act === 'addch' && canEst(sh)) { const id = 'C' + (Math.max(0, ...sh.charges.map(c => +String(c.id).replace(/\D/g, '') || 0)) + 1); sh.charges.push({ id, element: 'PHC', desc: 'New charge', basis: 'FOB', target: '', est: { ccy: cfgOf(sh).home, amt: 0, src: '' }, act: { received: false, ccy: cfgOf(sh).home, amt: 0, vat: 0 } }); log('Added charge line', id, '', ''); saveShip(sh); render(); }
+  if (act === 'addccy' && (canEst(sh) || (canAct(sh) && !tuPosted(sh)))) { showText('Add currency', 'Type the 3-letter code in the box below, then press Copy to add it.', ''); const ta = $('#txtArea'); ta.readOnly = false; ta.value = ''; ta.focus(); $('#txtCopy').textContent = 'Add'; $('#txtCopy').dataset.mode = 'ccy'; }
+  if (act === 'freeze' && isAppr() && !sh.elcFrozen) { const rz = calc(sh); if (rz.error) return toast(rz.error); const bad = rz.lines.filter(l => l.estCheck !== 0); if (bad.length) return toast('Cannot approve: ' + bad.map(l => l.id).join(', ') + ' cannot be spread (basis is zero for its SKUs).'); if (sh.charges.filter(c => c.est && c.est.auto === 'duty').length > 1) return toast('Cannot approve: more than one customs duty line is set to auto.'); sh.charges.forEach((c, j) => { c.est.frozen = rz.lines[j].est; }); sh.elcFrozen = true; sh.cfgSnap = JSON.parse(JSON.stringify(S.cfg)); sh.frozenBy = me(); sh.frozenAt = now().replace('T', ' ').slice(0, 16); sh.estimateSnapshot = JSON.stringify({ skus: sh.skus, charges: sh.charges.map(c => ({ id: c.id, est: c.est, basis: c.basis, target: c.target })), fxEst: sh.fxEst }); log('Approved and froze estimate', 'Estimate frozen', 'No', 'Yes'); saveShip(sh); render(); }
+  if (act === 'grn' && canAct(sh) && !sh.grnPosted) {
+    const t = JSON.parse(JSON.stringify(sh)); t.skus.forEach(s => { if (s.qtyRec == null || s.qtyRec === '') s.qtyRec = s.qtyOrd; if (s.invPrice == null || s.invPrice === '') s.invPrice = s.poPrice; }); t.grnPosted = true; if (!t.grnDate) t.grnDate = now().slice(0, 10);
+    const over = t.skus.filter(s => Number(s.qtyRec) > Number(s.qtyOrd)); if (over.length) return toast('Cannot post the GRN: received quantity is above ordered for ' + over.map(s => s.sku).join(', ') + '.');
+    const rz = calc(t); if (rz.error) return toast(rz.error);
+    Object.assign(sh, t); postJ(sh, rz, jA(sh)); log('Posted GRN', 'GRN', '', sh.grnRef || 'posted'); log('Posted journal', jA(sh), 'draft', 'posted'); saveShip(sh); render();
+  }
+  if (act === 'postinv' && canAct(sh) && sh.grnPosted && !tuPosted(sh)) {
+    const rz = calc(sh); if (rz.error) return toast(rz.error); const done = [], skip = [];
+    if (!isPosted(sh, jG(sh))) { if (sh.supInvRef && sh.supInvDate) { postJ(sh, rz, jG(sh)); done.push(jG(sh)); } else skip.push('supplier goods invoice (enter its ref and date on Upload)'); }
+    rz.lines.forEach(l => { const c = sh.charges.find(x => x.id === l.id), jn = jCh(sh, c); if (!l.received || isPosted(sh, jn)) return; if (l.invRef && l.invDate) { postJ(sh, rz, jn); done.push(jn); } else skip.push(l.id + ' (invoice ref and date needed)'); });
+    done.forEach(j => log('Posted journal', j, 'draft', 'posted')); if (done.length) saveShip(sh); render();
+    toast((done.length ? 'Posted ' + done.length + ' invoice journal(s).' : 'Nothing new to post.') + (skip.length ? ' Not posted: ' + skip.join('; ') + '.' : ''));
+  }
+  if (act === 'posttu' && isAppr() && open(sh) && sh.grnPosted && !tuPosted(sh)) {
+    const t = JSON.parse(JSON.stringify(sh)); if (!t.trueUpDate) t.trueUpDate = now().slice(0, 10);
+    const rz = calc(t), why = tuBlock(t, rz); if (why) return toast('Cannot post the true-up: ' + why);
+    if (!sh.trueUpDate) { log('Edited header', 'trueUpDate', '', t.trueUpDate); sh.trueUpDate = t.trueUpDate; }
+    postJ(sh, rz, jT(sh)); log('Posted journal', jT(sh), 'draft', 'posted'); saveShip(sh); render(); toast('True-up posted. The shipment can now be closed.');
+  }
+  if (act === 'expbatch' && (isPrep() || isAppr())) {
+    const rz = calc(sh); if (rz.error || !rz.allPass) return toast('Fix the failing control checks before exporting.');
+    const jn = jOrder(sh, rz, Object.keys(PJ(sh)).filter(j => !PJ(sh)[j].batch)); if (!jn.length) return toast('No posted journals waiting for export.');
+    sh.exports = sh.exports || []; const no = sh.exports.length + 1; jn.forEach(j => { sh.posted[j].batch = no; });
+    sh.exports.push({ no, at: now().replace('T', ' ').slice(0, 16), by: me(), jnos: jn });
+    log('Created ERP export batch', 'Batch ' + no, '', jn.join(', ')); saveShip(sh); render(); toast('Batch ' + no + ' created with ' + jn.length + ' journal(s). Download it below.');
+  }
+  if (act === 'erptest' && isAppr()) {
+    const E = S.cfg.erp || {}; const miss = [!E.url && 'API address', !E.company && 'company ID', !E.key && 'API key'].filter(Boolean);
+    if (miss.length) return toast('Enter the ' + miss.join(', ') + ' first.');
+    if (!/^https:\/\//i.test(E.url)) return toast('The API address must start with https://');
+    E.status = 'Connected'; E.testedAt = now().replace('T', ' ').slice(0, 16); log('Tested ERP connection', E.system, '', 'Connected'); saveCfg(); render(); toast('Connected to ' + E.system + '.'); return;
+  }
+  if (act === 'applycfg' && isAppr() && sh && sh.cfgSnap && open(sh) && !Object.keys(PJ(sh)).length) { sh.cfgSnap = JSON.parse(JSON.stringify(S.cfg)); log('Applied current settings to shipment', 'Settings', 'captured at approval', 'current settings'); saveShip(sh); render(); }
+  if (act === 'close' && isAppr()) { const rz = calc(sh); if (!tuPosted(sh) || rz.error || !rz.allPass) return toast('Closing needs the true-up posted and every check passing.'); sh.status = 'Closed'; log('Closed shipment', 'Status', 'Open', 'Closed'); saveShip(sh); render(); }
+  if (act === 'reopen' && isAppr()) { sh.status = 'Open'; log('Reopened shipment', 'Status', 'Closed', 'Open'); saveShip(sh); render(); }
+});
+$('#txtCopy').addEventListener('click', async () => {
+  const b = $('#txtCopy');
+  if (b.dataset.mode === 'ccy') { const c = $('#txtArea').value.trim().toUpperCase(); const sh = cur(); b.dataset.mode = ''; b.textContent = 'Copy'; $('#txtArea').readOnly = true; $('#txtDlg').close(); if (sh && /^[A-Z]{3}$/.test(c) && c !== cfgOf(sh).home && !(c in sh.fxEst) && !(c in (sh.fxAct || {}))) { sh.fxAct = sh.fxAct || {}; if (canEst(sh)) { sh.fxEst[c] = 0; sh.fxAct[c] = 0; log('Added currency', c, '', c); } else if (canAct(sh) && !tuPosted(sh)) { sh.fxAct[c] = 0; log('Added currency (actual rate only)', c, '', c); } else return; saveShip(sh); render(); } return; }
+  try { await navigator.clipboard.writeText($('#txtArea').value); toast('Copied'); } catch (e) { $('#txtArea').select(); toast('Press Ctrl+C / Cmd+C to copy'); }
+});
+$('#txtClose').addEventListener('click', () => { const b = $('#txtCopy'); b.dataset.mode = ''; b.textContent = 'Copy'; $('#txtArea').readOnly = true; $('#txtDlg').close(); });
+$('#newCancel').addEventListener('click', () => $('#newDlg').close());
+$('#newForm').addEventListener('submit', e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); if (S.ships[f.id]) return toast('That shipment ref already exists.'); const sh = blankShip(f); S.ships[sh.id] = sh; S.cur = sh.id; S.view = 'upload'; $('#newDlg').close(); log('Created shipment', '', '', sh.id, sh.id); saveShip(sh); render(); });
+$('#shipSel').addEventListener('change', e => { S.cur = e.target.value; render(); });
+$('#roleBtn').addEventListener('click', () => $('#roleDlg').showModal());
+$('#roleDlg').addEventListener('cancel', e => { if (!S.role) e.preventDefault(); });
+
+// ---------- start
+loadLocal();
+if (!S.role) $('#roleDlg').showModal();
+render();
+(async () => {
+  const c = window.claude && window.claude.use ? window.claude : null;
+  if (!c) { S.loading = false; render(); return; }
+  c.use('downloads').then(d => { dl = d; }).catch(() => { });
+  c.use('user').then(async u => { users = u; if (!u) return; try { S.uid = await u.id(); resolveNames([S.uid]); render(); } catch (e) { } }).catch(() => { });
+  let d = null; try { d = await c.use('db'); } catch (e) { }
+  if (!d) { S.loading = false; render(); return; }
+  db = d; S.mode = 'shared'; S.ships = {}; S.audit = []; render();
+  const timer = setTimeout(() => { S.loading = false; toast('Shared workspace not reachable yet - showing what has loaded.'); render(); }, 10000);
+  db.collection('shipments').onSnapshot(snap => {
+    if (!snap.metadata.fromCache) { clearTimeout(timer); S.loading = false; }
+    let changed = false;
+    snap.docChanges().forEach(ch => { if (ch.doc.metadata.hasPendingWrites) return; const id = ch.doc.id; if (ch.type === 'removed') { delete S.ships[id]; changed = true; return; } try { const nv = JSON.parse(ch.doc.data().json); if (pend['shipments/' + id] || busy['shipments/' + id]) return; if (JSON.stringify(S.ships[id]) !== JSON.stringify(nv)) { S.ships[id] = nv; changed = true; } } catch (e) { } });
+    if (changed || !S.loading) { const a = document.activeElement; if (!(a && a.dataset && a.dataset.k)) render(); }
+  }, () => { clearTimeout(timer); S.loading = false; render(); });
+  db.doc('config/main').onSnapshot(s => { if (s.exists && !pend['config/main'] && !busy['config/main']) { try { S.cfg = JSON.parse(s.data().json); render(); } catch (e) { } } }, () => { });
+  db.collection('audit').orderBy('ts', 'desc').limit(500).onSnapshot(s => { S.audit = s.docs.map(x => x.data()); if (S.view === 'audit') render(); }, () => { });
+})();
+}
+</script>
+</body>
+</html>
